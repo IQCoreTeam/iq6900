@@ -101,7 +101,7 @@ test('the budget splits what is spent from what comes back', async () => {
   assert.equal(budget.seconds, Math.ceil((6 * 1024 * 1024 + 20000) / 1024 * 0.2));
   // 6 MB = 1748 chunks: a fee per chunk and the session account, plus the 6-chunk list row.
   assert.equal(budget.chunks, 1748);
-  assert.equal(budget.network, (1748 + 2) * 5000 + 1545120 + (6 + 2) * 5000);
+  assert.equal(budget.network, (1748 + 2) * 5000 + (94 + 128) * 5080 + (6 + 2) * 5000);
   assert.equal(budget.fee, 5000000 + 3000000);
   assert.equal(budget.accountRent, 69307680);
   assert.equal(budget.network + budget.fee + budget.accountRent + budget.buffer, budget.total);
