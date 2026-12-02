@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-async function loadTransfers(writer) {
+async function loadTransfers(writer, rentMin = 650240) {
   const context = vm.createContext({ console, TextEncoder, setTimeout: (cb) => { cb(); } });
   class Transaction {
     add() { return this; }
@@ -15,7 +15,7 @@ async function loadTransfers(writer) {
     '@iqlabs-official/solana-sdk': { contract: { getUserInventoryPda: () => 'inventory' }, writer },
     '@solana/web3.js': { SystemProgram: { transfer: (args) => args }, Transaction },
     './feed.js': { dbRootSeed: 'synthetic-root', feedSeed: 'synthetic-feed', programId: 'synthetic-program' },
-    './cost.js?v=7': { estimateCost: () => ({ total: 1000000 }), getAccountRent: async () => 0 },
+    './cost.js?v=7': { estimateCost: () => ({ total: 1000000 }), getAccountRent: async () => 0, getRentMin: async () => rentMin },
   };
   const module = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../assets/js/codein/inscribe.js'), 'utf8'), { context });
   await module.link((name) => {
@@ -102,4 +102,26 @@ test('funding still surfaces a real simulation failure', async () => {
     sendRawTransaction: async () => { const e = new Error('Simulation failed.\nMessage: Transaction simulation failed: Attempt to debit an account but found no record of a prior credit.'); e.logs = []; throw e; },
   };
   await assert.rejects(topUp(connection, wallet, 'burner', 1000000), /prior credit/);
+});
+
+test('topUp enforces dynamic getRentMin floor instead of hardcoded 890880', async () => {
+  const liveMin = 128 * 696; // 89,088 lamports
+  const { topUp } = await loadTransfers({}, liveMin);
+  let burnerBal = 0;
+  let sends = 0;
+  const wallet = { publicKey: { toBase58: () => 'owner' }, signTransaction: async (tx) => tx };
+  const okConnection = {
+    getBalance: async (key) => (key === wallet.publicKey ? 1000000 + 5000 + liveMin : burnerBal),
+    getLatestBlockhash: async () => ({ blockhash: 'synthetic', lastValidBlockHeight: 10 }),
+    sendRawTransaction: async () => { sends++; burnerBal = 1000000; return 'synthetic-transfer'; },
+    confirmTransaction: async () => ({ value: { err: null } }),
+  };
+  await topUp(okConnection, wallet, 'burner', 1000000);
+  assert.equal(sends, 1);
+
+  const shortConnection = {
+    ...okConnection,
+    getBalance: async (key) => (key === wallet.publicKey ? 1000000 + 5000 + liveMin - 1 : 0),
+  };
+  await assert.rejects(topUp(shortConnection, wallet, 'burner', 1000000), /~0\.0001 of it must stay/);
 });
