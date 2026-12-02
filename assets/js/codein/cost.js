@@ -5,16 +5,51 @@ import { contract, constants } from "@iqlabs-official/solana-sdk";
 // back after the write.
 const TX_FEE = 5000; // lamports per signature
 const CHUNK_BYTES = 3600; // v1 chunk payload budget (SDK constants CHUNK_SIZE_V1)
-const SESSION_RENT = 1545120; // session PDA rent budget (measured 726k on mainnet; overshoot sweeps back)
-const INIT_RENT = 69307680; // default account-rent budget before the quote (~0.0693 SOL)
-// The burner is the fee payer, so after the finalize it must hold either 0 or
-// the rent-exempt minimum (~890,880). Reserve the floor up front (swept back);
-// without it a finalize that spends down to sub-rent dust is rejected in
-// preflight as "account (0) with insufficient funds for rent".
-const RENT_FLOOR = 900000;
+const ACCOUNT_OVERHEAD = 128; // Solana account header bytes
+const SESSION_SPACE = 94; // session PDA rent budget bytes; overshoot sweeps back
+const USER_STATE_SPACE = 8 + 32 + 4 + 1000 + 4 + 90 + 8;
+// SIMD-0437 fallback (5,080 lamports/byte) before live RPC rent is observed.
+const FALLBACK_LAMPORTS_PER_BYTE = 5080;
+const INIT_RENT_BYTES =
+  constants.CODE_ACCOUNT_SPACE + constants.USER_INVENTORY_SPACE + USER_STATE_SPACE + 3 * ACCOUNT_OVERHEAD;
 // Headroom for fee variance + orphaned retry sessions (swept back after the
 // write). Each congested retry parks a session's rent in a dead session.
 const MARGIN = 10000000;
+
+// Live Solana rent baseline, refreshed from getMinimumBalanceForRentExemption.
+// A system account may not sit at 0 < balance < rent-exempt minimum; both the
+// burner fee-payer floor and the funding wallet floor track this live minimum.
+let rentMin = ACCOUNT_OVERHEAD * FALLBACK_LAMPORTS_PER_BYTE;
+let sessionRent = (SESSION_SPACE + ACCOUNT_OVERHEAD) * FALLBACK_LAMPORTS_PER_BYTE;
+let initRent = INIT_RENT_BYTES * FALLBACK_LAMPORTS_PER_BYTE;
+const rentCache = new WeakMap();
+const RENT_TTL_MS = 5 * 60 * 1000;
+
+export async function getRentMin(connection) {
+  if (!connection || typeof connection.getMinimumBalanceForRentExemption !== "function") return rentMin;
+  const cached = rentCache.get(connection);
+  if (cached && Date.now() - cached.at < RENT_TTL_MS) {
+    rentMin = cached.rentMin;
+    sessionRent = cached.sessionRent;
+    initRent = cached.initRent;
+    return rentMin;
+  }
+  try {
+    const [min, session] = await Promise.all([
+      connection.getMinimumBalanceForRentExemption(0),
+      connection.getMinimumBalanceForRentExemption(SESSION_SPACE),
+    ]);
+    if (Number.isFinite(min) && min > 0 && Number.isFinite(session) && session > 0) {
+      rentMin = min;
+      sessionRent = session;
+      initRent = Math.ceil((min * INIT_RENT_BYTES) / ACCOUNT_OVERHEAD);
+      rentCache.set(connection, { rentMin, sessionRent, initRent, at: Date.now() });
+    }
+  } catch {
+    // Keep last observed live rent or SIMD-0437 fallback if baseline lookup fails.
+  }
+  return rentMin;
+}
 
 // On-chain write fee charged by the program at finalize, per upload method
 // (program constants, verified against mainnet transfers to the fee receiver):
@@ -31,12 +66,12 @@ function writeFee(chunks, byteLength) {
   return 3000000;
 }
 
-export function estimateCost(byteLength, { accountRent = INIT_RENT } = {}) {
+export function estimateCost(byteLength, { accountRent = initRent } = {}) {
   const chunks = Math.max(1, Math.ceil(byteLength / CHUNK_BYTES));
   const network = (chunks + 2) * TX_FEE; // chunks + create-session + finalize
   const codeInFee = writeFee(chunks, byteLength);
-  const rent = SESSION_RENT + accountRent;
-  const total = network + codeInFee + rent + RENT_FLOOR + MARGIN;
+  const rent = sessionRent + accountRent;
+  const total = network + codeInFee + rent + rentMin + MARGIN;
   return { chunks, network, codeInFee, rent, total };
 }
 
@@ -45,15 +80,20 @@ export async function getAccountRent(connection, publicKey) {
   const accounts = [
     [contract.getCodeAccountPda(publicKey), constants.CODE_ACCOUNT_SPACE],
     [contract.getUserInventoryPda(publicKey), constants.USER_INVENTORY_SPACE],
-    [contract.getUserPda(publicKey), 8 + 32 + 4 + 1000 + 4 + 90 + 8],
+    [contract.getUserPda(publicKey), USER_STATE_SPACE],
   ];
   const existing = await connection.getMultipleAccountsInfo(accounts.map(([address]) => address));
-  const rents = await Promise.all(accounts.map(async ([, size], i) => {
-    const account = existing[i];
+  for (const account of existing) {
     if (account && !account.owner.equals(contract.PROGRAM_ID)) throw new Error("unexpected inscription account owner");
-    if (account && account.data.length >= size) return 0;
-    const rent = await connection.getMinimumBalanceForRentExemption(size);
-    return Math.max(0, rent - (account?.lamports || 0));
-  }));
+  }
+  const [rents] = await Promise.all([
+    Promise.all(accounts.map(async ([, size], i) => {
+      const account = existing[i];
+      if (account && account.data.length >= size) return 0;
+      const rent = await connection.getMinimumBalanceForRentExemption(size);
+      return Math.max(0, rent - (account?.lamports || 0));
+    })),
+    getRentMin(connection),
+  ]);
   return rents.reduce((total, rent) => total + rent, 0);
 }
