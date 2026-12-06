@@ -1,0 +1,352 @@
+<!-- SolTube: the video feed, the upload flow and the watch window.
+     Driven by js/sections/pages/soltube.js through window.iqCodeinChains.solana. -->
+<div id="stb">
+<style>
+#stb{--fg:#e8e4d6;--mute:#a8a598;--soft:#cfcbbe;--hi:#2BD52D;--red:#ff5a4e;--amber:#e0a84e;--line:rgba(232,228,214,.35);--line2:rgba(232,228,214,.5);
+  min-height:100vh;background:#070706;color:var(--fg);font-family:'Kode Mono',monospace;box-sizing:border-box;padding:14px 16px 40px;width:100%}
+#stb *{box-sizing:border-box}
+#stb a{color:var(--fg)}#stb a:hover{color:#fff}
+#stb button{font-family:inherit;cursor:pointer}
+#stb .hide{display:none!important}
+#stb .wrap{max-width:1440px;margin:0 auto}
+#stb .top{text-align:center;padding:14px 0 0}
+#stb .top h1{margin:0;line-height:0}
+#stb .top h1 img{width:300px;max-width:80%;height:auto}
+#stb .top p{margin:8px 0 0;font-size:11px;color:var(--mute);letter-spacing:.08em}
+#stb .top hr{border:0;border-top:1px solid var(--line);margin:14px 0 10px}
+#stb .top hr + button + hr{margin:10px 0 14px}
+#stb #stb_upload_open{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-size:15px;font-weight:700;background:none;border:0;color:var(--fg)}
+#stb #stb_upload_open:hover{color:#fff}
+#stb .desk{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+#stb .side{flex:1 1 240px;max-width:320px;min-width:0;display:flex;flex-direction:column;gap:14px}
+#stb .panel{border:1px solid var(--fg);border-radius:8px;background:rgba(20,19,16,.88);overflow:hidden}
+#stb .bar{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:10px 14px;font-size:12px;letter-spacing:.14em;color:var(--soft)}
+#stb .bar .tag{margin-left:auto;color:var(--mute);font-size:9.5px;letter-spacing:.06em}
+#stb .launch{padding:14px}
+#stb .launch h2{margin:0;font:400 16px/1.35 'Zen Dots',monospace;letter-spacing:.04em}
+#stb .launch p{margin:10px 0 0;line-height:1.9;font-size:10.5px;color:var(--mute)}
+#stb .stack{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+#stb .btn{background:var(--fg);color:#1b1a17!important;border:1px solid var(--fg);border-radius:4px;min-height:44px;padding:0 14px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;letter-spacing:.1em;text-decoration:none}
+#stb .btn.ghost{background:transparent;color:var(--fg)!important;border-color:var(--line2)}
+#stb .btn.big{min-height:52px;font-size:13px}
+#stb .btn:disabled{opacity:.6;cursor:default}
+#stb .tabs{display:flex;flex-direction:column;gap:2px;font-size:12px}
+#stb .tabs button{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:5px;border:0;background:none;color:var(--soft);font-size:12px;text-align:left;white-space:pre}
+#stb .tabs button.on{background:rgba(232,228,214,.12);color:#fff;font-weight:700}
+#stb .feed{flex:999 1 560px;min-width:0}
+#stb #stb_grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:20px 14px}
+#stb .card{display:block;text-decoration:none;color:var(--fg);min-width:0;cursor:pointer}
+#stb .thumb{position:relative;aspect-ratio:16/9;border:1px solid rgba(232,228,214,.4);border-radius:6px;overflow:hidden;background:#0c0c0a repeating-linear-gradient(0deg,rgba(232,228,214,.05) 0 1px,transparent 1px 4px);display:flex;align-items:center;justify-content:center}
+#stb .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#stb .thumb .dur{position:absolute;right:8px;bottom:8px;padding:2px 6px;font-size:10px;background:rgba(0,0,0,.8);border-radius:3px;color:#fff}
+#stb .card .info{display:flex;gap:10px;margin-top:10px}
+#stb .av{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--hi)}
+#stb .card .title{color:var(--fg);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+#stb .card .sub{font-size:10px;color:var(--mute);margin-top:4px}
+#stb .card .sub + .sub{margin-top:2px}
+#stb #stb_status{margin-top:26px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:11px;letter-spacing:.14em;color:var(--mute)}
+#stb .ticker{width:120px;height:8px;border:1px solid var(--line2);border-radius:4px;overflow:hidden}
+#stb .ticker div{width:55%;height:100%;background:repeating-linear-gradient(90deg,rgba(232,228,214,.9) 0 6px,transparent 6px 9px)}
+/* windows */
+#stb dialog{padding:0;color:var(--fg);font-family:'Kode Mono',monospace;width:640px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;background:rgba(20,19,16,.97);border:1px solid var(--fg);border-radius:8px}
+#stb dialog::backdrop{background:rgba(0,0,0,.72)}
+#stb .wbar{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:11px 16px;font-size:12px;letter-spacing:.14em;color:var(--soft)}
+#stb .wbar .n{margin-left:10px;color:var(--mute);font-size:10px}
+#stb .wbar .x{margin-left:auto;color:var(--soft);background:none;border:1px solid var(--line2);border-radius:4px;padding:6px 12px;font-size:12px}
+#stb .wbar .back{color:var(--soft);background:none;border:1px solid var(--line2);border-radius:4px;padding:6px 12px;font-size:12px}
+#stb .wbar .back + span{margin-left:6px}
+#stb .wbar .dot{width:9px;height:9px;border-radius:50%}
+#stb .step{padding:34px 28px 24px;display:flex;flex-direction:column;gap:18px;min-height:480px}
+#stb .step.tight{padding:18px 20px 20px;gap:14px;min-height:0}
+#stb .step h1{margin:0;font:400 26px/1.35 'Zen Dots',monospace;letter-spacing:.03em}
+#stb .step .lead{margin:0;font-size:13px;line-height:1.8;color:var(--soft)}
+#stb .step .fine{margin:-6px 0 0;font-size:11px;line-height:1.7;color:var(--mute)}
+#stb .safe{border:1px solid var(--hi);border-radius:5px;padding:14px 16px;background:rgba(43,213,45,.06);font-size:12.5px;line-height:1.8}
+#stb .safe p{margin:0;color:var(--hi);letter-spacing:.08em}
+#stb .safe p + p{margin-top:6px;color:var(--soft);letter-spacing:0}
+#stb .foot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+#stb .skip{align-self:center;min-height:44px;display:inline-flex;align-items:center;font-size:11px;color:var(--mute);background:none;border:0;text-decoration:underline}
+#stb .field{width:100%;min-height:56px;background:rgba(0,0,0,.35);color:var(--fg);border:1px solid var(--fg);border-radius:4px;font:500 14px 'Kode Mono',monospace;padding:10px 14px}
+#stb .field.small{min-height:44px;border-color:var(--line2);font-size:12px;padding:8px 10px}
+#stb .picked{display:flex;gap:16px;align-items:center;border:1px solid rgba(232,228,214,.4);border-radius:5px;padding:14px}
+#stb .picked .thumb{flex:none;width:224px;border-radius:5px}
+#stb .picked .meta{flex:1;min-width:0;font-size:13px;line-height:1.7}
+#stb .picked .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stb .picked .sub{font-size:11px;color:var(--mute)}
+#stb .picked .btn{display:inline-flex;margin-top:10px}
+#stb .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:10px;letter-spacing:.1em}
+#stb .steps > *{border:1px solid rgba(232,228,214,.3);color:var(--mute);border-radius:4px;padding:6px 10px;background:none;text-align:left;font-size:10px;letter-spacing:.1em}
+#stb .steps .done{border-color:rgba(43,213,45,.5);color:var(--hi)}
+#stb .steps .now{background:var(--fg);border-color:var(--fg);color:#1b1a17;font-weight:700}
+#stb .fileline{margin:0;font-size:12px;line-height:1.7}
+#stb .fileline b{color:var(--hi)}
+#stb .lab{display:block;font-size:10px;letter-spacing:.1em;color:var(--mute);margin-bottom:6px}
+#stb .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#stb .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:12px}
+#stb .tile{border:1px solid rgba(232,228,214,.4);border-radius:5px;padding:14px}
+#stb .three .tile{padding:10px 12px}
+#stb .tile .lab{margin:0}
+#stb .tile .v{font:400 24px/1.3 'Zen Dots',monospace;color:var(--hi);margin-top:6px}
+#stb .three .tile .v{font:inherit;color:var(--fg);margin-top:4px}
+#stb .rows{border:1px solid rgba(232,228,214,.4);border-radius:5px;font-size:12px}
+#stb .rows > div{display:flex;justify-content:space-between;gap:10px;padding:6px 12px;border-bottom:1px dotted rgba(232,228,214,.25)}
+#stb .rows > div > span:first-child{color:var(--mute)}
+#stb .rows > div.sum{border-bottom:0;border-top:1px solid var(--line);margin-top:-1px;padding:8px 12px;color:var(--hi);font-weight:700}
+#stb .rows > div.sum > span:first-child{color:var(--hi)}
+#stb .note{margin:0;font-size:11px;line-height:1.7;color:var(--soft)}
+#stb .note.warn{color:var(--amber)}
+#stb .note.dim{font-size:10px;color:var(--mute)}
+#stb .note button{background:none;border:0;padding:0;color:var(--fg);text-decoration:underline;font-size:inherit}
+#stb .pair{display:flex;gap:10px;flex-wrap:wrap}
+#stb .pair .btn:first-child{flex:1;min-width:120px}
+#stb .pair .btn:last-child{flex:3;min-width:240px}
+#stb .live{margin:0;font-size:11px;letter-spacing:.2em;color:var(--amber)}
+#stb .pct{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+#stb .pct h1{font:400 56px/1 'Zen Dots',monospace;color:var(--hi)}
+#stb .pct span{font-size:13px}
+#stb .prog{position:relative;height:30px;border:1px solid var(--line2);border-radius:4px;overflow:hidden;background:rgba(0,0,0,.3)}
+#stb .prog div{position:absolute;left:0;top:0;bottom:0;width:0;background:repeating-linear-gradient(90deg,rgba(232,228,214,.9) 0 6px,transparent 6px 9px);transition:width .4s}
+#stb .todo{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.6}
+#stb .todo li{color:var(--mute)}
+#stb .todo li.done{color:var(--hi)}
+#stb .todo li.now{color:#fff}
+#stb .won{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#stb .won h1{font:400 26px/1.2 'Zen Dots',monospace;color:var(--hi)}
+#stb .won span{font-size:11px;color:var(--soft)}
+#stb .player{position:relative;aspect-ratio:16/9;border:1px solid rgba(232,228,214,.4);border-radius:5px;overflow:hidden;background:#0c0c0a repeating-linear-gradient(0deg,rgba(232,228,214,.05) 0 1px,transparent 1px 4px);display:flex;align-items:center;justify-content:center}
+#stb .player video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#stb .player .play{position:relative;width:72px;height:72px;border-radius:50%;border:2px solid var(--red);background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}
+#stb .player .ctl{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(0,0,0,.75);font-size:10.5px}
+#stb .player .seek{flex:1;height:14px;display:flex;align-items:center;cursor:pointer}
+#stb .player .seek > div{width:100%;height:4px;background:rgba(232,228,214,.25);border-radius:2px}
+#stb .player .seek > div > div{width:0;height:100%;background:var(--red);border-radius:2px}
+#stb .player .res{border:1px solid rgba(232,228,214,.4);border-radius:3px;padding:1px 6px}
+#stb .vtitle{font-size:15px;overflow-wrap:anywhere}
+#stb .vmeta{font-size:10.5px;color:var(--mute);margin-top:5px;line-height:1.7}
+#stb .acts{display:flex;gap:8px;flex-wrap:wrap}
+#stb .acts .btn{font-weight:400;letter-spacing:.06em}
+#stb .acts .btn:first-child{font-weight:700}
+#stb .wallets{display:flex;flex-direction:column;gap:8px}
+#stb .wallets img{width:18px;height:18px;margin-right:10px}
+@media (max-width:640px){
+  #stb .side{max-width:none}
+  #stb .step{padding:22px 16px 18px;min-height:0}
+  #stb .step h1{font-size:20px}
+  #stb .picked{flex-direction:column;align-items:stretch}
+  #stb .picked .thumb{width:100%}
+  #stb .pct h1{font-size:40px}
+  #stb .three{grid-template-columns:1fr}
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1><img src="img/soltube_logo.png" alt="SolTube"></h1>
+    <p>every video here is stored on solana. no accounts, no subscriptions.</p>
+    <hr>
+    <button id="stb_upload_open" type="button">[ Upload a Video ]</button>
+    <hr>
+  </header>
+
+  <div class="desk">
+    <aside class="side">
+      <div class="panel">
+        <div class="bar"><span>launch.exe</span><span class="tag">INSCRIBE.CODES</span></div>
+        <div class="launch">
+          <h2>TOKENIZE YOUR INSCRIPTION</h2>
+          <p>launching lives on inscribe.codes now. inscribe here, then make a coin or a 1 of 1 NFT from it there: pick it under MY INSCRIPTIONS, name it, launch. the coin page links back to your on-chain original forever.</p>
+          <div class="stack">
+            <a class="btn" href="https://inscribe.codes/?view=token" target="_blank" rel="noopener noreferrer">LAUNCH A TOKEN &rarr;</a>
+            <a class="btn ghost" href="https://inscribe.codes/?view=nft" target="_blank" rel="noopener noreferrer">MINT AS NFT &rarr;</a>
+            <a class="btn ghost" href="https://inscribe.codes/?view=token" target="_blank" rel="noopener noreferrer">VIEW MARKETS &rarr;</a>
+          </div>
+        </div>
+      </div>
+      <div class="tabs">
+        <button id="stb_tab_all" type="button" class="on">&gt; all videos</button>
+        <button id="stb_tab_mine" type="button">  my videos</button>
+      </div>
+    </aside>
+
+    <main class="feed">
+      <div id="stb_grid"></div>
+      <div id="stb_status" role="status">
+        <div class="ticker" aria-hidden="true"><div></div></div>
+        <span id="stb_status_text">loading videos...</span>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- soltube_upload.exe: key, video, price, upload -->
+<dialog id="stb_upload" aria-label="Upload a video">
+  <!-- 1a: get a key -->
+  <section data-step="key">
+    <div class="wbar"><span>soltube_upload.exe</span><span class="n">1 / 4</span><button class="x" type="button" data-close aria-label="Close upload">x</button></div>
+    <div class="step">
+      <h1>FIRST, GRAB A FREE KEY FROM HELIUS.</h1>
+      <p class="lead">sign up, copy your API key, come back. about one minute.</p>
+      <div class="safe">
+        <p>IT IS SAFE. WE NEVER SEE YOUR KEY.</p>
+        <p>the key stays in your browser only. it is never sent to our servers. this site is open source, so you can check. <a href="https://github.com/IQCoreTeam/iq6900/blob/master/assets/js/codein/browser.js" target="_blank" rel="noopener noreferrer">VIEW THE CODE &nearr;</a></p>
+      </div>
+      <div class="foot">
+        <a class="btn big" id="stb_key_get" href="https://dashboard.helius.dev/" target="_blank" rel="noopener noreferrer">GET MY FREE KEY &nearr;</a>
+        <button class="btn ghost" type="button" data-go="paste">I ALREADY HAVE ONE &rarr;</button>
+        <button class="skip" type="button" data-go="pick">skip for now</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1b: paste the key -->
+  <section data-step="paste" class="hide">
+    <div class="wbar"><button class="back" type="button" data-go="key" aria-label="Back">&larr;</button><span>soltube_upload.exe</span><span class="n">1 / 4</span><button class="x" type="button" data-close aria-label="Close upload">x</button></div>
+    <div class="step">
+      <h1><label for="stb_key">GOT IT? PASTE IT HERE.</label></h1>
+      <input id="stb_key" class="field" type="text" placeholder="your Helius API key" autocomplete="off" spellcheck="false">
+      <p class="fine">saved in this browser only. a full RPC URL works too.</p>
+      <div class="foot">
+        <button class="btn big" id="stb_key_save" type="button">SAVE + NEXT &rarr;</button>
+        <button class="skip" type="button" data-go="pick">skip for now</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2: choose a video -->
+  <section data-step="pick" class="hide">
+    <div class="wbar"><button class="back" type="button" data-go="key" aria-label="Back">&larr;</button><span>soltube_upload.exe</span><span class="n">2 / 4</span><button class="x" type="button" data-close aria-label="Close upload">x</button></div>
+    <div class="step">
+      <h1>NOW PICK YOUR VIDEO.</h1>
+      <div class="picked">
+        <div class="thumb" id="stb_pick_thumb">
+          <svg aria-hidden="true" width="30" height="30" viewBox="0 0 34 34"><path d="M10 6 L28 17 L10 28 Z" fill="none" stroke="#ff5a4e" stroke-width="2" stroke-linejoin="round"></path></svg>
+        </div>
+        <div class="meta">
+          <div class="name" id="stb_pick_name">no video chosen</div>
+          <div class="sub" id="stb_pick_dur"></div>
+          <button class="btn ghost" id="stb_pick_btn" type="button">CHOOSE A VIDEO</button>
+          <input id="stb_file" type="file" accept="video/mp4,video/webm" class="hide">
+        </div>
+      </div>
+      <p class="fine" id="stb_pick_note">mp4 or webm. nothing is sent and nothing is charged yet.</p>
+      <div class="foot">
+        <button class="btn big" id="stb_price_go" type="button" disabled>SEE THE PRICE &rarr;</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3: price + time -->
+  <section data-step="price" class="hide">
+    <div class="wbar"><span>soltube_upload.exe</span><button class="x" type="button" data-close aria-label="Close upload">x</button></div>
+    <div class="step tight">
+      <div class="steps">
+        <button type="button" class="done" data-go="key">01 KEY &check;</button>
+        <button type="button" class="done" data-go="pick">02 VIDEO &check;</button>
+        <span class="now">03 PRICE</span>
+        <span>04 UPLOAD</span>
+      </div>
+      <p class="fileline"><span id="stb_price_file"></span> · <b id="stb_price_size"></b></p>
+      <div>
+        <label class="lab" for="stb_title">TITLE</label>
+        <input id="stb_title" class="field small" type="text" maxlength="100">
+      </div>
+      <div class="two">
+        <div class="tile"><div class="lab">THIS UPLOAD COSTS</div><div class="v" id="stb_cost"></div></div>
+        <div class="tile"><div class="lab">IT TAKES ABOUT</div><div class="v" id="stb_time"></div></div>
+      </div>
+      <div class="rows">
+        <div><span>chunks</span><span id="stb_r_chunks"></span></div>
+        <div><span>network fees</span><span id="stb_r_network"></span></div>
+        <div><span>code-in fee</span><span id="stb_r_fee"></span></div>
+        <div id="stb_r_rent_row"><span>account rent · first upload only</span><span id="stb_r_rent"></span></div>
+        <div><span>safety buffer · comes back</span><span id="stb_r_buffer"></span></div>
+        <div class="sum"><span>you sign once for</span><span id="stb_r_total"></span></div>
+      </div>
+      <p class="note"><span id="stb_speed"></span> <button type="button" data-go="key">change key</button></p>
+      <p class="note warn">keep this tab open while it uploads. if it stops, RETRY continues from where it stopped. nothing is lost.</p>
+      <div class="pair">
+        <button class="btn ghost" type="button" data-go="pick">&larr; BACK</button>
+        <button class="btn" id="stb_start" type="button">CONFIRM + START / 1 SIGNATURE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4: uploading -->
+  <section data-step="write" class="hide">
+    <div class="wbar"><span>writing...</span><span class="tag" id="stb_w_file" style="margin-left:auto;color:var(--mute);font-size:10px"></span></div>
+    <div class="step tight">
+      <div class="steps">
+        <span class="done">01 KEY &check;</span>
+        <span class="done">02 VIDEO &check;</span>
+        <span class="done">03 PRICE &check;</span>
+        <span class="now">04 UPLOAD</span>
+      </div>
+      <p class="live" id="stb_w_live">// WRITING TO SOLANA · KEEP THIS TAB OPEN</p>
+      <div class="pct"><h1 id="stb_w_pct">0%</h1><span id="stb_w_left"></span></div>
+      <div class="prog" id="stb_w_bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Upload progress"><div></div></div>
+      <div class="three">
+        <div class="tile"><div class="lab">CHUNKS</div><div class="v" id="stb_w_chunks"></div></div>
+        <div class="tile"><div class="lab">SPEED</div><div class="v" id="stb_w_speed"></div></div>
+        <div class="tile"><div class="lab">SPENT SO FAR</div><div class="v" id="stb_w_spent"></div></div>
+      </div>
+      <ul class="todo" id="stb_w_check">
+        <li data-stage="ready">video ready</li>
+        <li data-stage="funded">funded with 1 signature</li>
+        <li data-stage="writing">writing chunks to solana</li>
+        <li data-stage="listing">finalize + list on soltube</li>
+        <li data-stage="refund">return unused SOL to your wallet</li>
+      </ul>
+      <p class="note dim" id="stb_w_note">// if the network stalls, a RETRY button appears here and continues from where it stopped. your SOL stays in your session account until then.</p>
+      <div class="pair hide" id="stb_w_fail">
+        <button class="btn ghost" type="button" data-close>CLOSE</button>
+        <button class="btn" id="stb_retry" type="button">RETRY</button>
+      </div>
+    </div>
+  </section>
+</dialog>
+
+<!-- watch.exe -->
+<dialog id="stb_watch" aria-label="Watch video">
+  <div class="wbar">
+    <span class="dot" style="background:#e0554e"></span><span class="dot" style="background:#e0a84e"></span><span class="dot" style="background:#2BD52D"></span>
+    <span style="margin-left:6px">watch.exe // video</span>
+    <button type="button" data-close aria-label="Close and go to the feed" style="margin-left:auto;color:var(--soft);background:none;border:0;font-size:12px;letter-spacing:.14em">[ x ]</button>
+  </div>
+  <div class="step tight">
+    <div class="won hide" id="stb_won"><h1>INSCRIBED.</h1><span id="stb_won_refund"></span></div>
+    <div class="player">
+      <video id="stb_video" playsinline preload="metadata"></video>
+      <button class="play" id="stb_play" type="button" aria-label="Play video">
+        <svg aria-hidden="true" width="30" height="30" viewBox="0 0 34 34"><path d="M11 6 L29 17 L11 28 Z" fill="#ff5a4e"></path></svg>
+      </button>
+      <div class="ctl">
+        <span id="stb_cur">0:00</span>
+        <div class="seek" id="stb_seek"><div><div></div></div></div>
+        <span id="stb_len"></span>
+        <span class="res" id="stb_res"></span>
+      </div>
+    </div>
+    <div>
+      <div class="vtitle" id="stb_v_title"></div>
+      <div class="vmeta" id="stb_v_meta"></div>
+    </div>
+    <div class="acts">
+      <button class="btn" id="stb_share" type="button">SHARE TO X</button>
+      <button class="btn ghost" id="stb_copy" type="button">COPY LINK</button>
+      <button class="btn ghost" id="stb_scan" type="button">SOLSCAN</button>
+      <a class="btn ghost" id="stb_profile" target="_blank" rel="noopener noreferrer">CHECK PROFILE</a>
+      <button class="btn ghost" id="stb_again" type="button">UPLOAD ANOTHER</button>
+    </div>
+    <p class="note dim hide" id="stb_won_note">// your video is on chain now. the feed can take a few minutes to list it. this link works right away.</p>
+  </div>
+</dialog>
+
+<!-- wallet picker: opens only when more than one wallet could connect -->
+<dialog id="stb_wallet" aria-label="Choose a wallet">
+  <div class="wbar"><span>wallet.exe</span><button class="x" type="button" data-close aria-label="Close">x</button></div>
+  <div class="step tight">
+    <p class="lead">Choose your Solana wallet.</p>
+    <div class="wallets" id="stb_wallets"></div>
+  </div>
+</dialog>
+</div>

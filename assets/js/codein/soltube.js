@@ -12,45 +12,60 @@ import { topUp, sweep, writeFeedRow } from "./inscribe.js?v=10";
 // straight to the row instead of paying for the bytes twice.
 const PENDING_KEY = "iq6900_soltube_pending";
 
-// Funding and expected spend for a video of `videoBytes` plus its `rowBytes`
-// list row. `total` is what the burner is funded with; `spend` is the part
-// that stays on chain (the rest sweeps back to the wallet).
+// What an upload of `videoBytes` plus its `rowBytes` list row costs, in
+// lamports. `network` is every tx fee plus the session account the chunks pass
+// through, `fee` the program's write fees, `accountRent` the one-time
+// inscription accounts (0 after a wallet's first upload). The wallet signs for
+// `total`; `buffer` is the part of it that sweeps back.
 export function videoBudget(videoBytes, rowBytes, accountRent) {
   const video = estimateCost(videoBytes, { accountRent });
   const row = estimateCost(rowBytes, { accountRent: 0 });
+  const network = video.network + video.rent - accountRent + row.network;
+  const fee = video.codeInFee + row.codeInFee;
+  const total = video.total + row.total;
   return {
-    total: video.total + row.total,
-    spend: video.network + video.codeInFee + video.rent + row.network + row.codeInFee,
+    chunks: video.chunks, network, fee, accountRent, total,
+    buffer: total - network - fee - accountRent,
     seconds: estimateSeconds(videoBytes + rowBytes),
   };
 }
 
-// `video` and `poster` are base64 data URLs (video/mp4 and a small image).
-export async function uploadVideo({ connection, wallet, burner, video, title, poster, speed, onProgress }) {
+const size = (text) => new TextEncoder().encode(text).length;
+const rowOf = (src, card, wallet) => JSON.stringify({ src, ...card, who: wallet.publicKey.toBase58() });
+// A signature is 87-88 base58 chars, so the row is sized before it exists.
+const rowSize = (card, wallet) => size(rowOf("1".repeat(88), card, wallet));
+
+// The budget for this exact upload, quoting only the inscription accounts the
+// burner still lacks. Reads the chain, spends nothing.
+export async function quoteVideo({ connection, wallet, burner, video, card }) {
+  return videoBudget(size(video), rowSize(card, wallet), await getAccountRent(connection, burner.publicKey));
+}
+
+// `video` and `card.poster` are base64 data URLs (video/mp4 and a small image);
+// `card` is the row's other columns: { title, poster, dur, res, size }.
+// onStage reports "funded", "listing" and "refund" as each step begins.
+export async function uploadVideo({ connection, wallet, burner, video, card, speed, onProgress, onStage }) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(video));
   const id = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
   let pending = null;
   try { pending = JSON.parse(localStorage.getItem(PENDING_KEY)); } catch (e) {}
   let src = pending && pending.id === id ? pending.src : null;
 
-  const who = wallet.publicKey.toBase58();
-  const rowOf = (s) => JSON.stringify({ src: s, title, poster, who });
-  const size = (text) => new TextEncoder().encode(text).length;
-  // A signature is 87-88 base58 chars, so the row is sized before it exists.
-  const rowBytes = size(rowOf("1".repeat(88)));
-  const accountRent = await getAccountRent(connection, burner.publicKey);
   await topUp(connection, wallet, burner.publicKey, src
-    ? estimateCost(rowBytes, { accountRent }).total
-    : videoBudget(size(video), rowBytes, accountRent).total);
+    ? estimateCost(rowSize(card, wallet), { accountRent: await getAccountRent(connection, burner.publicKey) }).total
+    : (await quoteVideo({ connection, wallet, burner, video, card })).total);
+  onStage("funded");
 
   if (!src) {
     src = await writer.codeIn({ connection, signer: burner }, video, "video.mp4", 0, "video/mp4", onProgress, speed);
     try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id, src })); } catch (e) {}
   }
-  const sig = await writeFeedRow({ connection, burner, tableSeed: soltubeSeed, row: rowOf(src), owner: wallet.publicKey, speed });
+  onStage("listing");
+  const sig = await writeFeedRow({ connection, burner, tableSeed: soltubeSeed, row: rowOf(src, card, wallet), owner: wallet.publicKey, speed });
   try { localStorage.removeItem(PENDING_KEY); } catch (e) {}
 
   // Both writes are on chain; a sweep hiccup must not surface as a failure.
-  await sweep(connection, burner, wallet.publicKey).catch((e) => console.warn("[soltube] sweep skipped:", e && e.message));
-  return { sig, src };
+  onStage("refund");
+  const refunded = await sweep(connection, burner, wallet.publicKey).catch((e) => { console.warn("[soltube] sweep skipped:", e && e.message); return 0; });
+  return { sig, src, refunded };
 }

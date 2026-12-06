@@ -14,6 +14,9 @@
 #ci2_xchain:hover{opacity:1;background:rgba(43,213,45,.1)}
 #ci2.hood #ci2_xchain{color:#e8e4d6;border-color:rgba(232,228,214,.45)}
 #ci2.hood #ci2_xchain:hover{background:rgba(232,228,214,.1)}
+#ci2_soltube{font-size:9px;font-weight:600;letter-spacing:.14em;color:#ff5a4e;border:1px solid rgba(255,90,78,.5);border-radius:4px;padding:5px 10px;text-decoration:none;opacity:.85;transition:all .3s}
+#ci2_soltube:hover{opacity:1;background:rgba(255,90,78,.1)}
+#ci2.hood #ci2_soltube{display:none}
 #ci2{font-family:'Kode Mono',monospace;color:var(--fg);padding:14px 16px 40px;width:100%;box-sizing:border-box}
 #ci2 #ci2_scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-right:4px}
 #ci2 .bar{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--fg35);padding:11px 16px;font-size:12px;letter-spacing:.14em}
@@ -118,6 +121,7 @@
   #ci2_hdr{flex-wrap:wrap;gap:6px;padding:10px 12px;letter-spacing:.06em}
   #ci2_hdr #ci2_bigfile,#ci2_hdr #ci2_who{display:none}
   #ci2_hdr #ci2_xchain{order:3;flex-basis:100%;margin-left:0;min-height:40px;text-align:center}
+  #ci2_hdr #ci2_soltube{order:4;flex-basis:100%;min-height:40px;display:flex;align-items:center;justify-content:center}
   #ci2_hdr #ci2_connect,#ci2_hdr #ci2_new{margin-left:auto}
 }
 /* ---- board + markets desk (design: Hood In Flow.dc.html) ---- */
@@ -134,6 +138,7 @@
     <span id="ci2_home_dot" class="dot" style="background:#e0554e;cursor:pointer" title="back to home"></span><span class="dot" style="background:#e0a84e"></span><span class="dot" style="background:#2BD52D"></span>
     <span id="ci2_page_title" style="margin-left:6px;opacity:.8">// CODE IN</span>
     <button id="ci2_xchain">ROBINHOOD? &rarr; /HOODIN</button>
+    <a id="ci2_soltube" href="?menu=soltube">VIDEO? &rarr; /SOLTUBE</a>
     <span id="ci2_bigfile" style="margin-left:14px;opacity:.75;text-decoration:underline;cursor:pointer">how to upload BIG FILE</span>
     <span id="ci2_who" class="hide" style="margin-left:auto;opacity:.7"></span>
     <button id="ci2_change_wallet" class="btn ghost hide" type="button">CHANGE WALLET</button>

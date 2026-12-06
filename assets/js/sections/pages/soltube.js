@@ -1,0 +1,361 @@
+// SolTube page module. Loads html/sections/soltube.html into #main_section and
+// drives it through the solana adapter (js/codein/browser.js): the soltube
+// table lists the videos, the gateway streams each one from its inscription.
+(function ($) {
+  function SolTube() {
+    const templateUrl = "./html/sections/soltube.html?ver=1";
+    const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
+    const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
+    const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
+
+    let api = null;        // window.iqCodeinChains.solana
+    let who = null;        // connected wallet (base58)
+    let provider = null;   // its wallet provider
+    let burner = null;     // derived once per wallet
+    let tab = "all";       // "all" | "mine"
+    let cursor = null;     // gateway cursor for the next page of all videos
+    let loading = false;
+    let feedGen = 0;       // a fresh load supersedes in-flight ones
+    let picked = null;     // { file, name, dur, poster } then { video, card } once shrunk
+    let watching = null;   // row shown in watch.exe
+
+    function init(v) {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("menu") !== "soltube") {
+          url.search = "";
+          url.searchParams.set("menu", "soltube");
+          if (v) url.searchParams.set("v", v);
+          history.pushState({ menu: "soltube" }, "", url);
+        }
+      } catch (e) {}
+      $.ajax({ url: templateUrl, dataType: "html", type: "get", global: false, success: (html) => {
+        $("#main_section").show().empty().append($(html));
+        const start = () => { api = window.iqCodeinChains.solana; wire(); loadVideos(); if (v && SIG.test(v)) openWatch(v); };
+        if (window.iqCodeinChains && window.iqCodeinChains.solana) start();
+        else window.addEventListener("iqcodein:ready", start, { once: true });
+      }});
+    }
+
+    function wire() {
+      $("#stb_upload_open").on("click", openUpload);
+      $("#stb_tab_all").on("click", () => switchTab("all"));
+      $("#stb_tab_mine").on("click", () => switchTab("mine"));
+      $(window).off("scroll.stb").on("scroll.stb", () => {
+        if (!document.getElementById("stb")) { $(window).off("scroll.stb"); return; }
+        if (tab === "all" && cursor && window.innerHeight + window.scrollY > document.body.scrollHeight - 600) loadVideos(cursor);
+      });
+      $("#stb dialog").on("click", "[data-close]", function () { $(this).closest("dialog")[0].close(); });
+      $("#stb_upload").on("click", "[data-go]", function () { go($(this).data("go")); });
+      $("#stb_key_get").on("click", () => go("paste"));
+      $("#stb_key_save").on("click", saveKey);
+      $("#stb_pick_btn").on("click", () => $("#stb_file").trigger("click"));
+      $("#stb_file").on("change", onFile);
+      $("#stb_price_go").on("click", toPrice);
+      $("#stb_start, #stb_retry").on("click", startUpload);
+      // Esc must not drop a running upload's window.
+      $("#stb_upload").on("cancel", (e) => { if (!$("[data-step=write]").hasClass("hide") && $("#stb_w_fail").hasClass("hide")) e.preventDefault(); });
+      $("#stb_watch").on("close", closeWatch);
+      $("#stb_play, #stb_video").on("click", togglePlay);
+      $("#stb_video").on("timeupdate loadedmetadata", onTime).on("play pause ended", () => $("#stb_play").toggleClass("hide", !$("#stb_video")[0].paused));
+      $("#stb_seek").on("click", function (e) {
+        const video = $("#stb_video")[0], box = this.getBoundingClientRect();
+        if (video.duration) video.currentTime = video.duration * Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+      });
+      $("#stb_share").on("click", () => window.open("https://x.com/intent/tweet?text=" + encodeURIComponent("my video, on-chain forever via @IQLabsOfficial soltube") + "&url=" + encodeURIComponent(api.watchUrl(watching.__txSignature)), "_blank"));
+      $("#stb_copy").on("click", function () {
+        const $b = $(this), link = api.watchUrl(watching.__txSignature);
+        if (!navigator.clipboard) { prompt("copy this link:", link); return; }
+        navigator.clipboard.writeText(link).then(() => { $b.text("COPIED"); setTimeout(() => $b.text("COPY LINK"), 1200); }, () => prompt("copy this link:", link));
+      });
+      $("#stb_scan").on("click", () => window.open(api.solscanUrl(watching.__txSignature), "_blank"));
+      $("#stb_again").on("click", () => { $("#stb_watch")[0].close(); openUpload(); });
+    }
+
+    // ---- formatting ----
+    const short = (address) => address.slice(0, 4) + "..." + address.slice(-4);
+    const clock = (seconds) => Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+    const megabytes = (bytes) => (bytes / 1048576).toFixed(1) + " MB";
+    const sol = (lamports) => (lamports / 1e9).toFixed(4) + " SOL";
+    const span = (seconds) => (seconds < 90 ? Math.max(1, Math.round(seconds)) + " SEC" : Math.round(seconds / 60) + " MIN");
+    // Chunks the mp4 occupies on chain: its base64 data URL in 3600-char pieces.
+    const chunksOf = (bytes) => Math.ceil((22 + Math.ceil(bytes / 3) * 4) / 3600);
+    const playIcon = '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M10 6 L28 17 L10 28 Z" fill="none" stroke="#ff5a4e" stroke-width="2" stroke-linejoin="round"></path></svg>';
+
+    // ---- feed ----
+    function switchTab(next) {
+      if (next === "mine" && !who) { connect().then((address) => { if (address) switchTab("mine"); }); return; }
+      tab = next;
+      $("#stb_tab_all").toggleClass("on", tab === "all").text((tab === "all" ? "> " : "  ") + "all videos");
+      $("#stb_tab_mine").toggleClass("on", tab === "mine").text((tab === "mine" ? "> " : "  ") + "my videos");
+      loadVideos();
+    }
+
+    async function loadVideos(before) {
+      if (loading && before) return;
+      const gen = before ? feedGen : ++feedGen;
+      loading = true;
+      if (!before) $("#stb_grid").empty();
+      $("#stb_status").removeClass("hide").find(".ticker").removeClass("hide");
+      $("#stb_status_text").text(before ? "loading more videos..." : "loading videos...");
+      let page;
+      try { page = tab === "mine" ? await api.readMyVideos(who) : await api.readVideos(24, before); }
+      catch (e) { page = null; }
+      if (gen !== feedGen) return;
+      loading = false;
+      if (!page) { $("#stb_status .ticker").addClass("hide"); $("#stb_status_text").text("could not load videos. refresh to retry."); return; }
+      const rows = page.rows.filter((row) => row && SIG.test(String(row.src)) && row.__txSignature);
+      rows.forEach((row) => $("#stb_grid").append(card(row)));
+      cursor = tab === "all" ? page.nextCursor : null;
+      const empty = !$("#stb_grid").children().length;
+      $("#stb_status").toggleClass("hide", !cursor && !empty).find(".ticker").toggleClass("hide", empty);
+      if (empty) $("#stb_status_text").text(tab === "mine" ? "you have not uploaded a video yet." : "no videos yet. upload the first one.");
+      else $("#stb_status_text").text("loading more videos...");
+    }
+
+    function thumb($box, poster) {
+      if (IMAGE.test(String(poster))) $box.append($("<img alt=''>").attr("src", poster));
+      else $box.append(playIcon);
+      return $box;
+    }
+
+    function card(row) {
+      const owner = String(row.who || "");
+      const $thumb = thumb($("<div class='thumb'>"), row.poster).append($("<span class='dur'>").text(clock(Number(row.dur) || 0)));
+      const $text = $("<div style='min-width:0'>")
+        .append($("<div class='title'>").text(String(row.title || "untitled")))
+        .append($("<div class='sub'>").text(short(owner)))
+        .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + (Number(row.res) || 0) + "p · " + megabytes(Number(row.size) || 0)));
+      return $("<a class='card'>").attr("href", api.watchUrl(row.__txSignature))
+        .append($thumb)
+        .append($("<div class='info'>").append($("<span class='av' aria-hidden='true'>").text(owner.slice(0, 2))).append($text))
+        .on("click", (e) => { e.preventDefault(); openWatch(row.__txSignature, row); });
+    }
+
+    // ---- watch.exe ----
+    async function openWatch(sig, row, refunded) {
+      const dialog = $("#stb_watch")[0];
+      watching = row || await api.readVideo(sig);
+      if (!watching || !SIG.test(String(watching.src))) { alert("this video could not be found."); return; }
+      const owner = String(watching.who || ""), size = Number(watching.size) || 0;
+      const video = $("#stb_video")[0];
+      video.src = api.mediaUrl(watching.src);
+      if (IMAGE.test(String(watching.poster))) video.poster = watching.poster; else video.removeAttribute("poster");
+      $("#stb_play").removeClass("hide");
+      $("#stb_cur").text("0:00"); $("#stb_len").text(clock(Number(watching.dur) || 0)); $("#stb_res").text((Number(watching.res) || 0) + "p");
+      $("#stb_seek > div > div").css("width", "0%");
+      $("#stb_v_title").text(String(watching.title || "untitled"));
+      $("#stb_v_meta").text("owner: " + short(owner) + " · sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + " · " + megabytes(size) + " · " + chunksOf(size).toLocaleString() + " chunks · " +
+        (refunded === undefined ? $.code_in_v2.relTime(watching.__blockTime) + " ago" : "just now"));
+      $("#stb_profile").attr("href", api.profileUrl(owner));
+      $("#stb_won, #stb_won_note").toggleClass("hide", refunded === undefined);
+      $("#stb_won_refund").text(refunded ? sol(refunded) + " went back to your wallet." : "");
+      try { const url = new URL(window.location.href); url.searchParams.set("v", sig); history.replaceState(history.state, "", url); } catch (e) {}
+      if (!dialog.open) dialog.showModal();
+    }
+    function closeWatch() {
+      const video = $("#stb_video")[0];
+      video.pause(); video.removeAttribute("src"); video.load();
+      try { const url = new URL(window.location.href); url.searchParams.delete("v"); history.replaceState(history.state, "", url); } catch (e) {}
+    }
+    function togglePlay() { const video = $("#stb_video")[0]; if (video.paused) video.play(); else video.pause(); }
+    function onTime() {
+      const video = this;
+      $("#stb_cur").text(clock(video.currentTime));
+      if (video.duration) $("#stb_seek > div > div").css("width", (video.currentTime / video.duration * 100) + "%");
+    }
+
+    // ---- wallet ----
+    // Connects the saved or only wallet; the picker opens only when several
+    // could connect. Resolves to the address, or null when the user backs out.
+    async function connect() {
+      let address;
+      try { address = await api.connectWallet({}); }
+      catch (e) {
+        if (!/choose a solana wallet/i.test(String(e && e.message))) { alert(String((e && e.message) || e)); return null; }
+        const walletId = await pickWallet();
+        if (!walletId) return null;
+        try { address = await api.connectWallet({ walletId }); }
+        catch (e2) { alert(String((e2 && e2.message) || e2)); return null; }
+      }
+      if (!address) return null;
+      if (address !== who) burner = null;
+      who = address; provider = api.getWalletProvider();
+      return who;
+    }
+    function pickWallet() {
+      const dialog = $("#stb_wallet")[0], $box = $("#stb_wallets").empty();
+      api.getWallets().forEach((wallet) => {
+        const $b = $("<button type='button' class='btn ghost'>").on("click", () => dialog.close(wallet.id));
+        if (IMAGE.test(String(wallet.icon)) || /^data:image\/svg\+xml;base64,/.test(String(wallet.icon))) $b.append($("<img alt=''>").attr("src", wallet.icon));
+        $box.append($b.append(document.createTextNode(wallet.name)));
+      });
+      dialog.returnValue = "";
+      return new Promise((resolve) => {
+        $(dialog).one("close", () => resolve(dialog.returnValue));
+        dialog.showModal();
+      });
+    }
+    // The wallet and its burner for a write, or null when the user backs out.
+    // The wallet is re-read each time so an account switched in the extension
+    // is never charged under the previous account's burner.
+    async function signer() {
+      if (!await connect()) return null;
+      const walletProvider = provider;
+      if (!burner) {
+        burner = await api.deriveBurner(async (message) => {
+          const out = await walletProvider.signMessage(message, "utf8");
+          return out.signature || out;
+        });
+      }
+      return { burner, wallet: { publicKey: walletProvider.publicKey, signTransaction: (tx) => walletProvider.signTransaction(tx) } };
+    }
+
+    // ---- soltube_upload.exe ----
+    function go(step) {
+      $("#stb_upload section").each(function () { $(this).toggleClass("hide", $(this).data("step") !== step); });
+    }
+    function openUpload() {
+      go(api.hasOwnRpc() ? "pick" : "key");
+      if (!$("#stb_upload")[0].open) $("#stb_upload")[0].showModal();
+    }
+    function saveKey() {
+      const value = $("#stb_key").val().trim();
+      if (!value) { $("#stb_key").trigger("focus"); return; }
+      api.setRpc(/^https?:\/\//i.test(value) ? value : "https://mainnet.helius-rpc.com/?api-key=" + encodeURIComponent(value));
+      $("#stb_key").val("");
+      go("pick");
+    }
+
+    // Read the chosen file's length and frame size, and grab its poster frame.
+    function onFile() {
+      const file = this.files && this.files[0];
+      this.value = "";
+      if (!file) return;
+      const probe = document.createElement("video"), url = URL.createObjectURL(file);
+      probe.muted = true; probe.preload = "auto"; probe.src = url;
+      const fail = () => { URL.revokeObjectURL(url); $("#stb_pick_note").text("this file could not be read as a video. choose an mp4 or webm."); };
+      probe.onerror = fail;
+      probe.onloadedmetadata = () => { probe.currentTime = Math.min(1, probe.duration / 2); };
+      probe.onseeked = async () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = probe.videoWidth; canvas.height = probe.videoHeight;
+          const context = canvas.getContext("2d");
+          context.drawImage(probe, 0, 0);
+          const image = await api.compressImage(context.getImageData(0, 0, canvas.width, canvas.height), { maxEdge: 320, quality: 60 });
+          picked = { file, name: file.name, dur: Math.round(probe.duration), height: probe.videoHeight, poster: await dataUrl(image.bytes, image.mime) };
+          URL.revokeObjectURL(url);
+          thumb($("#stb_pick_thumb").empty(), picked.poster);
+          $("#stb_pick_name").text(picked.name);
+          $("#stb_pick_dur").text(clock(picked.dur));
+          $("#stb_pick_btn").text("CHOOSE ANOTHER");
+          $("#stb_pick_note").text("mp4 or webm. nothing is sent and nothing is charged yet.");
+          $("#stb_price_go").prop("disabled", false).text("SEE THE PRICE →");
+        } catch (e) { console.error("[soltube] poster failed:", e); fail(); }
+      };
+    }
+    const dataUrl = (bytes, mime) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(new Blob([bytes], { type: mime }));
+    });
+
+    // Shrink the video, then quote this wallet's exact price for it.
+    async function toPrice() {
+      if (!picked) return;
+      const $b = $("#stb_price_go").prop("disabled", true);
+      try {
+        if (!picked.video) {
+          const preset = (await api.videoPresets())[HEIGHT];
+          const out = await api.compressVideo(picked.file, preset, (p) => $b.text("SHRINKING " + Math.round(p * 100) + "%"));
+          picked.video = await dataUrl(out.bytes, out.mime);
+          picked.card = { title: picked.name.replace(/\.[^.]+$/, "").slice(0, 100), poster: picked.poster, dur: picked.dur, res: Math.min(preset.height, picked.height), size: out.bytes.length };
+        }
+        $b.text("CONNECTING WALLET...");
+        const keys = await signer();
+        if (!keys) return;
+        const budget = await api.quoteVideo({ connection: api.connect(), wallet: keys.wallet, burner: keys.burner, video: picked.video, card: picked.card });
+        picked.budget = budget;
+        $("#stb_price_file").text(picked.name + " · " + clock(picked.dur));
+        $("#stb_price_size").text(megabytes(picked.card.size));
+        $("#stb_title").val(picked.card.title);
+        $("#stb_cost").text(sol(budget.network + budget.fee));
+        $("#stb_time").text(span(budget.seconds));
+        $("#stb_r_chunks").text("x " + budget.chunks.toLocaleString());
+        $("#stb_r_network").text(sol(budget.network));
+        $("#stb_r_fee").text(sol(budget.fee));
+        $("#stb_r_rent_row").toggleClass("hide", !budget.accountRent);
+        $("#stb_r_rent").text(sol(budget.accountRent));
+        $("#stb_r_buffer").text(sol(budget.buffer));
+        $("#stb_r_total").text(sol(budget.total));
+        $("#stb_speed").text("speed: " + (api.hasOwnRpc() ? "your own RPC key." : "the shared public RPC."));
+        go("price");
+      } catch (e) {
+        console.error("[soltube] price failed:", e);
+        $("#stb_pick_note").text("could not prepare this video: " + String((e && e.message) || e));
+      } finally {
+        $b.prop("disabled", false).text("SEE THE PRICE →");
+      }
+    }
+
+    function stage(name) {
+      const order = ["ready", "funded", "writing", "listing", "refund", "done"], at = order.indexOf(name);
+      $("#stb_w_check li").each(function () {
+        const i = order.indexOf($(this).data("stage")), label = $(this).data("label") || $(this).text();
+        $(this).data("label", label).toggleClass("done", i < at).toggleClass("now", i === at)
+          .text((i < at ? "[x] " : i === at ? "[>] " : "[ ] ") + label);
+      });
+    }
+    function progress(percent, startedAt) {
+      const budget = picked.budget, elapsed = (Date.now() - startedAt) / 1000, sent = Math.round(budget.chunks * percent / 100);
+      $("#stb_w_pct").text(Math.round(percent) + "%");
+      $("#stb_w_bar").attr("aria-valuenow", Math.round(percent)).children().css("width", percent + "%");
+      $("#stb_w_left").text(percent > 0 && percent < 100 ? "about " + span(elapsed * (100 - percent) / percent).toLowerCase() + " left" : "");
+      $("#stb_w_chunks").text(sent.toLocaleString() + " / " + budget.chunks.toLocaleString());
+      $("#stb_w_speed").text(percent > 0 ? (sent / elapsed).toFixed(1) + " per second" : "starting");
+      $("#stb_w_spent").text(sol((budget.network + budget.fee) * percent / 100));
+    }
+
+    // CONFIRM + START and RETRY both land here: the engine resumes a stalled
+    // upload from the chunks that already landed.
+    async function startUpload() {
+      const keys = await signer();
+      if (!keys) return;
+      picked.card.title = $("#stb_title").val().trim().slice(0, 100) || picked.card.title;
+      $("#stb_w_file").text(picked.card.title + " · " + megabytes(picked.card.size));
+      $("#stb_w_live").text("// WRITING TO SOLANA · KEEP THIS TAB OPEN");
+      $("#stb_w_fail").addClass("hide");
+      $("#stb_w_note").text("// if the network stalls, a RETRY button appears here and continues from where it stopped. your SOL stays in your session account until then.");
+      go("write"); stage("ready");
+      const startedAt = Date.now();
+      progress(0, startedAt);
+      try {
+        const result = await api.uploadVideo({
+          connection: api.connect(), wallet: keys.wallet, burner: keys.burner, video: picked.video, card: picked.card, speed: api.uploadSpeed(),
+          onProgress: (percent) => progress(percent, startedAt),
+          onStage: (name) => stage(name === "funded" ? "writing" : name),
+        });
+        const row = { src: result.src, ...picked.card, who, __txSignature: result.sig, __blockTime: Math.floor(Date.now() / 1000) };
+        Promise.resolve().then(() => api.notify(result.sig, { src: result.src, ...picked.card, who }, api.soltubeTable)).catch(() => {});
+        picked = null;
+        $("#stb_pick_thumb").empty().append(playIcon); $("#stb_pick_name").text("no video chosen"); $("#stb_pick_dur").text("");
+        $("#stb_pick_btn").text("CHOOSE A VIDEO"); $("#stb_price_go").prop("disabled", true);
+        $("#stb_upload")[0].close();
+        openWatch(result.sig, row, result.refunded);
+        if (tab === "all") $("#stb_grid").prepend(card(row)); else loadVideos();
+      } catch (e) {
+        console.error("[soltube] upload paused:", e, (e && e.logs) || "");
+        $("#stb_w_live").text("// PAUSED · NOTHING IS LOST");
+        $("#stb_w_left").text("");
+        $("#stb_w_note").text("// the upload stopped: " + String((e && e.message) || e) + ". RETRY continues from where it stopped. your SOL stays in your session account until then.");
+        $("#stb_w_fail").removeClass("hide");
+      }
+    }
+
+    $.extend(this, { init });
+  }
+
+  $.soltube = new SolTube();
+})(jQuery);

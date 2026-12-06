@@ -4,13 +4,14 @@ function getQueryParams() {
     return {
         txid: urlParams.get('txid'),
         menu: urlParams.get('menu'),
-        post: urlParams.get('post')
+        post: urlParams.get('post'),
+        v: urlParams.get('v')
     };
 }
 
 
 $(document).ready(function() {
-    const { txid,menu,post } = getQueryParams();
+    const { txid,menu,post,v } = getQueryParams();
     if (txid) {
         $.onchainPage.init();
         $('.bump').css('display', 'none');
@@ -32,6 +33,8 @@ $(document).ready(function() {
             else if (p.get("asset")) q.set("asset", p.get("asset"));
             else if (p.get("nft")) q.set("c", p.get("nft"));
             window.location.replace("https://inscribe.codes/?" + q.toString());
+        }else if(menu == "soltube"){
+            $.soltube.init(v);
         }else if(menu == "hoodin"){
             $.code_in_v2.init(post, "evm"); // same page, robinhood adapter + hood theme
         }

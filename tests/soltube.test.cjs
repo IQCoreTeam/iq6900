@@ -44,20 +44,20 @@ const upload = {
   wallet: { publicKey: { toBase58: () => 'owner' } },
   burner: { publicKey: 'burner' },
   video: 'data:video/mp4;base64,' + 'A'.repeat(40000),
-  title: 'first clip',
-  poster: 'data:image/webp;base64,AAAA',
+  card: { title: 'first clip', poster: 'data:image/webp;base64,AAAA', dur: 48, res: 480, size: 30000 },
+  onStage: () => {},
 };
 
 test('an upload funds once, inscribes the video, then lists it by its signature', async () => {
   const calls = [], stored = {};
   const { uploadVideo, videoBudget } = await loadSoltube(calls, stored);
   const result = await uploadVideo(upload);
-  assert.deepEqual({ ...result }, { sig: 'row-signature', src: 'video-signature' }); // spread: the result comes from the vm realm
+  assert.deepEqual({ ...result }, { sig: 'row-signature', src: 'video-signature', refunded: 0 }); // spread: the result comes from the vm realm
   assert.deepEqual(calls.map((c) => c[0]), ['topUp', 'codeIn', 'row', 'sweep']);
   assert.deepEqual(calls[1].slice(1), [upload.video, 'video/mp4']);
-  assert.deepEqual(calls[2].slice(1), ['soltube-seed', { src: 'video-signature', title: 'first clip', poster: upload.poster, who: 'owner' }]);
+  assert.deepEqual(calls[2].slice(1), ['soltube-seed', { src: 'video-signature', ...upload.card, who: 'owner' }]);
   // The row is sized with an 88-char placeholder signature; the budget covers both writes.
-  const rowBytes = JSON.stringify({ src: '1'.repeat(88), title: upload.title, poster: upload.poster, who: 'owner' }).length;
+  const rowBytes = JSON.stringify({ src: '1'.repeat(88), ...upload.card, who: 'owner' }).length;
   assert.equal(calls[0][1], videoBudget(upload.video.length, rowBytes, 3000).total);
   assert.deepEqual(stored, {});
 });
@@ -74,7 +74,7 @@ test('a retry of the same file reuses the landed video instead of paying for it 
 
   const firstFunding = calls[0][1];
   calls.length = 0;
-  assert.deepEqual({ ...await uploadVideo(upload) }, { sig: 'row-signature', src: 'video-signature' });
+  assert.deepEqual({ ...await uploadVideo(upload) }, { sig: 'row-signature', src: 'video-signature', refunded: 0 });
   assert.deepEqual(calls.map((c) => c[0]), ['topUp', 'row', 'sweep']);
   assert.ok(calls[0][1] < firstFunding, 'the retry funds only the row');
   assert.deepEqual(stored, {});
@@ -87,11 +87,22 @@ test('a different file does not reuse another upload\'s video', async () => {
   assert.ok(calls.some((c) => c[0] === 'codeIn'));
 });
 
-test('the budget reports funding, on-chain spend and upload time', async () => {
+test('stages are reported in order and the refund is returned', async () => {
+  const calls = [], stages = [];
+  const { uploadVideo } = await loadSoltube(calls);
+  calls.push = (entry) => { stages.push(entry[0]); return 0; };
+  await uploadVideo({ ...upload, onStage: (stage) => stages.push(stage) });
+  assert.deepEqual(stages, ['topUp', 'funded', 'codeIn', 'listing', 'row', 'refund', 'sweep']);
+});
+
+test('the budget splits what is spent from what comes back', async () => {
   const { videoBudget } = await loadSoltube([]);
-  const budget = videoBudget(6 * 1024 * 1024, 20000, 0);
+  const budget = videoBudget(6 * 1024 * 1024, 20000, 69307680);
   assert.equal(budget.seconds, Math.ceil((6 * 1024 * 1024 + 20000) / 1024 * 0.2));
-  assert.ok(budget.spend < budget.total);
-  // 6 MB = 1748 chunks: fees per chunk plus the session method fee, twice the list row's.
-  assert.equal(budget.spend, (1748 + 2) * 5000 + 5000000 + 1545120 + (6 + 2) * 5000 + 3000000);
+  // 6 MB = 1748 chunks: a fee per chunk and the session account, plus the 6-chunk list row.
+  assert.equal(budget.chunks, 1748);
+  assert.equal(budget.network, (1748 + 2) * 5000 + 1545120 + (6 + 2) * 5000);
+  assert.equal(budget.fee, 5000000 + 3000000);
+  assert.equal(budget.accountRent, 69307680);
+  assert.equal(budget.network + budget.fee + budget.accountRent + budget.buffer, budget.total);
 });

@@ -9,7 +9,7 @@ import { deriveBurner } from "./burner.js";
 import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=1";
 import { estimateCost } from "./cost.js?v=7";
 import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=10";
-import { uploadVideo, videoBudget } from "./soltube.js?v=1";
+import { uploadVideo, quoteVideo } from "./soltube.js?v=1";
 import { feedTablePda, soltubeTablePda, programId } from "./feed.js";
 import { toAscii } from "./ascii.js?v=1";
 import { notifyGateways } from "./gateway_notify.js?v=1";
@@ -78,12 +78,45 @@ async function readRows(tablePda, limit, before) {
   }
 }
 
+// One wallet's rows of a table, newest first. /user/{pubkey}/assets returns
+// tx-index entries (signature, metadata, ...), NOT decoded rows, and lists
+// every write that touched the wallet's inventory PDA whatever its table. So
+// decode them through /slice and keep the rows that carry `column`, which
+// only this table's rows have (user_init and chunk txs decode to an empty row).
+async function readOwned(table, pubkey, limit, column) {
+  try {
+    const res = await gwFetch(`/user/${pubkey}/assets?limit=${limit}`);
+    if (res.status === 404) return { rows: [], nextCursor: null };
+    const data = await res.json();
+    const assets = Array.isArray(data) ? data : (data.assets ?? []);
+    const sigs = assets.map((a) => a.signature).filter(Boolean).slice(0, 50);
+    if (!sigs.length) return { rows: [], nextCursor: null };
+    const sres = await gwFetch(`/table/${table}/slice?sigs=${sigs.join(",")}`);
+    const sdata = sres.ok ? await sres.json() : {};
+    const bySig = {};
+    (Array.isArray(sdata.rows) ? sdata.rows : []).forEach((r) => { if (r.__txSignature) bySig[r.__txSignature] = r; });
+    return { rows: sigs.map((s) => bySig[s]).filter((r) => r && r[column]), nextCursor: null };
+  } catch (e) {
+    if (activeRpc === DEFAULT_RPC) return { rows: [], nextCursor: null };
+    const rows = await reader.readTableRows(contract.getUserInventoryPda(new PublicKey(pubkey), programId), { limit });
+    return { rows: rows.filter((r) => r && r[column]), nextCursor: null };
+  }
+}
+
+// One decoded row of a table by its tx signature, or null.
+async function sliceRow(table, sig) {
+  const res = await gwFetch(`/table/${table}/slice?sigs=${sig}`);
+  return res.ok ? ((await res.json()).rows || [])[0] || null : null;
+}
+
 // light for a public RPC (mainnet-verified to 512KB, 0 rpc errors); medium once the user brings their own.
 export const recommendSpeed = (isOwnRpc) => (isOwnRpc ? "medium" : "light");
 
 // Manual speed override from the big-file popup; "auto" defers to recommendSpeed.
 const SPEED_KEY = "iq6900_speed";
 const getSpeed = () => { try { return localStorage.getItem(SPEED_KEY) || "auto"; } catch (e) { return "auto"; } };
+// The speed a write should use: the user's manual pick, else the RPC's default.
+const uploadSpeed = () => (getSpeed() !== "auto" ? getSpeed() : recommendSpeed(activeRpc !== DEFAULT_RPC));
 const setSpeed = (s) => { try { s === "auto" ? localStorage.removeItem(SPEED_KEY) : localStorage.setItem(SPEED_KEY, s); } catch (e) {} };
 
 window.iqCodein = {
@@ -105,11 +138,12 @@ window.iqCodein = {
   recommendSpeed,
   getSpeed,
   setSpeed,
+  uploadSpeed,
   feedTable,
   inscribeMeta,
   // SolTube: one funded upload = the mp4 inscription + its list row (soltube.js).
   uploadVideo,
-  videoBudget,
+  quoteVideo,
   // Re-encode a video File to a small H.264 mp4 (video_compress.js). Lazy, so
   // the encoder library only loads when a user actually uploads a video.
   videoPresets: async () => (await import("./video_compress.js?v=1")).VIDEO_PRESETS,
@@ -140,38 +174,13 @@ window.iqCodein = {
   // the inventory PDA our writes reference).
   readBoard: (limit = 24, before) => readRows(feedTablePda, limit, before),
   readVideos: (limit = 24, before) => readRows(soltubeTablePda, limit, before),
-  // /user/{pubkey}/assets returns tx-index entries (signature, metadata, ...),
-  // NOT decoded rows, so decode those signatures through /slice on the feed
-  // table to get the same {kind,body,who} shape the board uses, keeping the
-  // newest-first order the assets endpoint returns.
-  readMine: async (pubkey, limit = 24) => {
-    try {
-      const res = await gwFetch(`/user/${pubkey}/assets?limit=${limit}`);
-      if (res.status === 404) return { rows: [], nextCursor: null };
-      const data = await res.json();
-      const assets = Array.isArray(data) ? data : (data.assets ?? []);
-      const sigs = assets.map((a) => a.signature).filter(Boolean).slice(0, 50);
-      if (!sigs.length) return { rows: [], nextCursor: null };
-      const sres = await gwFetch(`/table/${feedTable}/slice?sigs=${sigs.join(",")}`);
-      const sdata = sres.ok ? await sres.json() : {};
-      const bySig = {};
-      (Array.isArray(sdata.rows) ? sdata.rows : []).forEach((r) => { if (r.__txSignature) bySig[r.__txSignature] = r; });
-      // Drop sigs that touched the inventory PDA but are not feed rows
-      // (user_init, session/chunk txs) -- they decode to an empty row.
-      return { rows: sigs.map((s) => bySig[s]).filter((r) => r && r.kind), nextCursor: null };
-    } catch (e) {
-      if (activeRpc === DEFAULT_RPC) return { rows: [], nextCursor: null };
-      return { rows: await reader.readTableRows(contract.getUserInventoryPda(new PublicKey(pubkey), programId), { limit }), nextCursor: null };
-    }
-  },
+  readMine: (pubkey, limit = 24) => readOwned(feedTable, pubkey, limit, "kind"),
+  readMyVideos: (pubkey, limit = 24) => readOwned(soltubeTable, pubkey, limit, "src"),
   // One decoded row by tx signature, for share links. `/slice` returns the same
   // {kind,body,who,...} row shape as `/rows` (unlike `/data`, which is null for
   // multi-chunk writes). Falls back to the SDK reader on the user's own RPC.
   readOne: async (sig) => {
-    try {
-      const res = await gwFetch(`/table/${feedTable}/slice?sigs=${sig}`);
-      if (res.ok) { const d = await res.json(); const row = (d.rows || [])[0]; if (row) return row; }
-    } catch (e) {}
+    try { const row = await sliceRow(feedTable, sig); if (row) return row; } catch (e) {}
     // Not in the index (e.g. a launch's album-art inscription, written but
     // never notified): reassemble per-tx so it loads instead of failing. Works
     // even on the default RPC, which blocks the browser reader below.
@@ -182,6 +191,14 @@ window.iqCodein = {
     if (activeRpc === DEFAULT_RPC) return null;
     const out = await reader.readCodeIn(sig);
     try { return JSON.parse(out.data); } catch (e) { return { kind: "text", body: out.data || "" }; }
+  },
+  // One video's list row by its tx signature, for a watch link.
+  readVideo: (sig) => sliceRow(soltubeTable, sig).catch(() => null),
+  watchUrl: (sig) => {
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.set("menu", "soltube");
+    url.searchParams.set("v", sig);
+    return url.href;
   },
   // Open the site's board and record viewer directly, without wallet connection.
   // Keep legacy ?txid= links on their original reader.

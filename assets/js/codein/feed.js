@@ -8,8 +8,10 @@ export const FEED_LABEL = "global-feed";
 export const FEED_COLUMNS = ["kind", "body", "who"];
 // SolTube keeps video bytes out of its table: `src` is the tx signature of a
 // separate code-in inscription holding the mp4, so listing videos stays small.
+// `poster` is a small image data URL; `dur` is seconds, `res` the frame height
+// and `size` the mp4's bytes, so a card renders without touching the video.
 export const SOLTUBE_LABEL = "soltube";
-export const SOLTUBE_COLUMNS = ["src", "title", "poster", "who"];
+export const SOLTUBE_COLUMNS = ["src", "title", "poster", "dur", "res", "size", "who"];
 export const ID_COL = "who"; // both tables key rows by the owner wallet
 
 export const programId = contract.createInstructionBuilder().programId;
