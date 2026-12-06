@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=1";
+    const templateUrl = "./html/sections/soltube.html?ver=2";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -122,14 +122,33 @@
     function card(row) {
       const owner = String(row.who || "");
       const $thumb = thumb($("<div class='thumb'>"), row.poster).append($("<span class='dur'>").text(clock(Number(row.dur) || 0)));
+      const watch = (e) => { e.preventDefault(); openWatch(row.__txSignature, row); };
+      const link = () => $("<a>").attr("href", api.watchUrl(row.__txSignature)).on("click", watch);
       const $text = $("<div style='min-width:0'>")
-        .append($("<div class='title'>").text(String(row.title || "untitled")))
+        .append(link().addClass("title").text(String(row.title || "untitled")))
         .append($("<div class='sub'>").text(short(owner)))
         .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + (Number(row.res) || 0) + "p · " + megabytes(Number(row.size) || 0)));
-      return $("<a class='card'>").attr("href", api.watchUrl(row.__txSignature))
-        .append($thumb)
-        .append($("<div class='info'>").append($("<span class='av' aria-hidden='true'>").text(owner.slice(0, 2))).append($text))
-        .on("click", (e) => { e.preventDefault(); openWatch(row.__txSignature, row); });
+      const $avatar = $("<button type='button' class='av' aria-label='Open uploader profile' aria-haspopup='dialog'>").text(owner.slice(0, 2)).on("click", () => openProfile(owner));
+      return $("<div class='card'>").append(link().append($thumb)).append($("<div class='info'>").append($avatar).append($text));
+    }
+
+    // ---- profile.exe ----
+    // The uploader's IQ profile: its picture and name when the wallet has set
+    // them on browser.iqlabs.dev, the wallet's initials and address until then.
+    function openProfile(owner) {
+      const url = api.profileUrl(owner);
+      $("#stb_p_face").attr("href", url).empty().text(owner.slice(0, 2));
+      $("#stb_p_name").text(short(owner));
+      $("#stb_p_url").text("browser.iqlabs.dev/" + owner);
+      $("#stb_p_open").attr("href", url);
+      // Editing happens on your own profile page; without a connected wallet the browser's home leads there.
+      $("#stb_p_how").attr("href", who ? api.profileUrl(who) : "https://browser.iqlabs.dev/");
+      $("#stb_profile_win").data("owner", owner)[0].showModal();
+      api.readProfile(owner).then((profile) => {
+        if ($("#stb_profile_win").data("owner") !== owner) return;
+        if (profile.name) $("#stb_p_name").text(profile.name);
+        if (profile.picture) $("#stb_p_face").empty().append($("<img alt=''>").attr("src", profile.picture).on("error", function () { $("#stb_p_face").empty().text(owner.slice(0, 2)); }));
+      });
     }
 
     // ---- watch.exe ----

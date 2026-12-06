@@ -213,6 +213,21 @@ window.iqCodein = {
   // row's `who` is the user's main wallet (the burner only signs), so this is
   // the real profile, not the throwaway signer.
   profileUrl: (wallet) => `https://browser.iqlabs.dev/${wallet}`,
+  // A wallet's IQ profile (the one edited on browser.iqlabs.dev): its name and
+  // an <img src> for its picture, each null when unset. The picture is either
+  // an inscription's tx signature, served by /img, or a plain https URL.
+  readProfile: async (wallet) => {
+    try {
+      const res = await gwFetch(`/user/${wallet}/profile`);
+      const profile = res.ok ? await res.json() : {};
+      const picture = String(profile.profilePicture || "").trim();
+      return {
+        name: profile.name ? String(profile.name) : null,
+        picture: /^[1-9A-HJ-NP-Za-km-z]{80,100}$/.test(picture) ? GATEWAYS[0] + "/img/" + picture
+          : /^https:\/\//.test(picture) ? picture : null,
+      };
+    } catch (e) { return { name: null, picture: null }; }
+  },
   cluster: CLUSTER,
   toAscii, // shared image -> ASCII port of the art generator (ascii.js)
   // Shrink a decoded image (canvas ImageData) to WebP via the SAME compressor the

@@ -35,12 +35,13 @@
 #stb .tabs button.on{background:rgba(232,228,214,.12);color:#fff;font-weight:700}
 #stb .feed{flex:999 1 560px;min-width:0}
 #stb #stb_grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:20px 14px}
-#stb .card{display:block;text-decoration:none;color:var(--fg);min-width:0;cursor:pointer}
+#stb .card{position:relative;min-width:0;color:var(--fg)}
+#stb .card a{display:block;text-decoration:none;color:var(--fg)}
 #stb .thumb{position:relative;aspect-ratio:16/9;border:1px solid rgba(232,228,214,.4);border-radius:6px;overflow:hidden;background:#0c0c0a repeating-linear-gradient(0deg,rgba(232,228,214,.05) 0 1px,transparent 1px 4px);display:flex;align-items:center;justify-content:center}
 #stb .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #stb .thumb .dur{position:absolute;right:8px;bottom:8px;padding:2px 6px;font-size:10px;background:rgba(0,0,0,.8);border-radius:3px;color:#fff}
 #stb .card .info{display:flex;gap:10px;margin-top:10px}
-#stb .av{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--hi)}
+#stb .av{flex:none;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid var(--line2);background:transparent;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--hi)}
 #stb .card .title{color:var(--fg);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
 #stb .card .sub{font-size:10px;color:var(--mute);margin-top:4px}
 #stb .card .sub + .sub{margin-top:2px}
@@ -126,6 +127,19 @@
 #stb .acts{display:flex;gap:8px;flex-wrap:wrap}
 #stb .acts .btn{font-weight:400;letter-spacing:.06em}
 #stb .acts .btn:first-child{font-weight:700}
+#stb #stb_profile_win{width:340px;overflow:visible}
+#stb #stb_profile_win .wbar{padding:8px 8px 8px 16px}
+#stb #stb_profile_win .wbar .x{width:44px;height:36px;padding:0}
+#stb .prof{padding:22px 20px 14px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+#stb .prof .face{width:120px;height:120px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--hi);text-decoration:none;overflow:hidden}
+#stb .prof .face img{width:100%;height:100%;object-fit:cover}
+#stb .prof .name{font-size:13px;overflow-wrap:anywhere}
+#stb .prof .url{font-size:10px;color:var(--mute);word-break:break-all}
+#stb .prof .btn{align-self:stretch}
+#stb .prof .how{position:relative}
+#stb .prof .how a{display:inline-flex;align-items:center;min-height:32px;font-size:10px;color:var(--mute)}
+#stb .prof .how [role=tooltip]{display:none;position:absolute;left:50%;top:100%;transform:translateX(-50%);z-index:2;width:240px;background:var(--fg);color:#1b1a17;border-radius:4px;padding:8px 10px;font-size:10.5px;line-height:1.5;text-align:left}
+#stb .prof .how a:hover + [role=tooltip],#stb .prof .how a:focus + [role=tooltip]{display:block}
 #stb .wallets{display:flex;flex-direction:column;gap:8px}
 #stb .wallets img{width:18px;height:18px;margin-right:10px}
 @media (max-width:640px){
@@ -338,6 +352,21 @@
       <button class="btn ghost" id="stb_again" type="button">UPLOAD ANOTHER</button>
     </div>
     <p class="note dim hide" id="stb_won_note">// your video is on chain now. the feed can take a few minutes to list it. this link works right away.</p>
+  </div>
+</dialog>
+
+<!-- profile.exe: the uploader's IQ profile, opened from a card's avatar -->
+<dialog id="stb_profile_win" aria-label="Uploader profile">
+  <div class="wbar"><span>profile.exe</span><button class="x" type="button" data-close aria-label="Close profile">x</button></div>
+  <div class="prof">
+    <a class="face" id="stb_p_face" target="_blank" rel="noopener noreferrer" aria-label="Open this profile on the IQ browser"></a>
+    <div class="name" id="stb_p_name"></div>
+    <div class="url" id="stb_p_url"></div>
+    <a class="btn" id="stb_p_open" target="_blank" rel="noopener noreferrer">OPEN PROFILE &nearr;</a>
+    <div class="how">
+      <a id="stb_p_how" target="_blank" rel="noopener noreferrer" aria-describedby="stb_p_tip">how to make a profile?</a>
+      <div role="tooltip" id="stb_p_tip">open browser.iqlabs.dev/(your wallet). you can edit your profile there. click to go.</div>
+    </div>
   </div>
 </dialog>
 
