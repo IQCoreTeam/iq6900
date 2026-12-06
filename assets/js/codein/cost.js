@@ -40,6 +40,10 @@ export function estimateCost(byteLength, { accountRent = INIT_RENT } = {}) {
   return { chunks, network, codeInFee, rent, total };
 }
 
+// Upload time on the default public RPC: ~0.2 s per KB, measured on mainnet
+// for 64KB-512KB session writes. Larger files are an extrapolation.
+export const estimateSeconds = (byteLength) => Math.ceil(byteLength / 1024 * 0.2);
+
 export async function getAccountRent(connection, publicKey) {
   // UserState includes the discriminator, owner, two bounded vectors and counter.
   const accounts = [

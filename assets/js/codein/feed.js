@@ -1,15 +1,21 @@
-// feed.js - the single source of truth for the global feed's on-chain identity.
-// Every surface (board reads, inscribe writes, the one-time setup) derives its
-// PDAs from here, so the feed can never drift between callers.
+// feed.js - the single source of truth for the on-chain identity of the site's
+// tables. Every surface (board reads, inscribe writes, the one-time setup)
+// derives its PDAs from here, so a table can never drift between callers.
 import { contract, utils } from "@iqlabs-official/solana-sdk";
 
 export const DB_ROOT_LABEL = "iq6900-codein-feed-v1";
 export const FEED_LABEL = "global-feed";
 export const FEED_COLUMNS = ["kind", "body", "who"];
-export const FEED_ID_COL = "who";
+// SolTube keeps video bytes out of its table: `src` is the tx signature of a
+// separate code-in inscription holding the mp4, so listing videos stays small.
+export const SOLTUBE_LABEL = "soltube";
+export const SOLTUBE_COLUMNS = ["src", "title", "poster", "who"];
+export const ID_COL = "who"; // both tables key rows by the owner wallet
 
 export const programId = contract.createInstructionBuilder().programId;
 export const dbRootSeed = utils.toSeedBytes(DB_ROOT_LABEL);
 export const feedSeed = utils.toSeedBytes(FEED_LABEL);
 export const dbRootPda = contract.getDbRootPda(dbRootSeed, programId);
 export const feedTablePda = contract.getTablePda(dbRootPda, feedSeed, programId);
+export const soltubeSeed = utils.toSeedBytes(SOLTUBE_LABEL);
+export const soltubeTablePda = contract.getTablePda(dbRootPda, soltubeSeed, programId);

@@ -1,0 +1,97 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+// Loads the real soltube.js and cost.js; the chain-facing modules are spies.
+async function loadSoltube(calls, stored = {}) {
+  const localStorage = {
+    getItem: (key) => stored[key] ?? null,
+    setItem: (key, value) => { stored[key] = value; },
+    removeItem: (key) => { delete stored[key]; },
+  };
+  const context = vm.createContext({ console, TextEncoder, crypto: globalThis.crypto, localStorage });
+  const source = (name) => new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../assets/js/codein', name), 'utf8'), { context });
+  const imports = {
+    '@iqlabs-official/solana-sdk': {
+      contract: { PROGRAM_ID: 'iq', getCodeAccountPda: () => 'code', getUserInventoryPda: () => 'inventory', getUserPda: () => 'state' },
+      constants: { CODE_ACCOUNT_SPACE: 4215, USER_INVENTORY_SPACE: 4213 },
+      writer: { codeIn: async (input, data, filename, method, filetype) => { calls.push(['codeIn', data, filetype]); return 'video-signature'; } },
+    },
+    './feed.js': { soltubeSeed: 'soltube-seed' },
+    './inscribe.js?v=10': {
+      topUp: async (connection, wallet, burner, target) => { calls.push(['topUp', target]); },
+      sweep: async () => { calls.push(['sweep']); return 0; },
+      writeFeedRow: async ({ tableSeed, row }) => { calls.push(['row', tableSeed, JSON.parse(row)]); return 'row-signature'; },
+    },
+  };
+  const module = source('soltube.js');
+  await module.link((name) => {
+    if (name === './cost.js?v=7') return source('cost.js');
+    const values = imports[name];
+    assert.ok(values, `unexpected import: ${name}`);
+    return new vm.SyntheticModule(Object.keys(values), function () {
+      for (const [key, value] of Object.entries(values)) this.setExport(key, value);
+    }, { context });
+  });
+  await module.evaluate();
+  return module.namespace;
+}
+
+const upload = {
+  connection: { getMultipleAccountsInfo: async () => [null, null, null], getMinimumBalanceForRentExemption: async () => 1000 },
+  wallet: { publicKey: { toBase58: () => 'owner' } },
+  burner: { publicKey: 'burner' },
+  video: 'data:video/mp4;base64,' + 'A'.repeat(40000),
+  title: 'first clip',
+  poster: 'data:image/webp;base64,AAAA',
+};
+
+test('an upload funds once, inscribes the video, then lists it by its signature', async () => {
+  const calls = [], stored = {};
+  const { uploadVideo, videoBudget } = await loadSoltube(calls, stored);
+  const result = await uploadVideo(upload);
+  assert.deepEqual({ ...result }, { sig: 'row-signature', src: 'video-signature' }); // spread: the result comes from the vm realm
+  assert.deepEqual(calls.map((c) => c[0]), ['topUp', 'codeIn', 'row', 'sweep']);
+  assert.deepEqual(calls[1].slice(1), [upload.video, 'video/mp4']);
+  assert.deepEqual(calls[2].slice(1), ['soltube-seed', { src: 'video-signature', title: 'first clip', poster: upload.poster, who: 'owner' }]);
+  // The row is sized with an 88-char placeholder signature; the budget covers both writes.
+  const rowBytes = JSON.stringify({ src: '1'.repeat(88), title: upload.title, poster: upload.poster, who: 'owner' }).length;
+  assert.equal(calls[0][1], videoBudget(upload.video.length, rowBytes, 3000).total);
+  assert.deepEqual(stored, {});
+});
+
+test('a retry of the same file reuses the landed video instead of paying for it twice', async () => {
+  const calls = [], stored = {};
+  const failing = await loadSoltube(calls, stored);
+  // First attempt: the video lands, the row write fails.
+  const { uploadVideo } = failing;
+  const original = calls.push.bind(calls);
+  calls.push = (entry) => { if (entry[0] === 'row' && !calls.retried) { calls.retried = true; throw new Error('rpc dropped'); } return original(entry); };
+  await assert.rejects(uploadVideo(upload), /rpc dropped/);
+  assert.equal(JSON.parse(stored.iq6900_soltube_pending).src, 'video-signature');
+
+  const firstFunding = calls[0][1];
+  calls.length = 0;
+  assert.deepEqual({ ...await uploadVideo(upload) }, { sig: 'row-signature', src: 'video-signature' });
+  assert.deepEqual(calls.map((c) => c[0]), ['topUp', 'row', 'sweep']);
+  assert.ok(calls[0][1] < firstFunding, 'the retry funds only the row');
+  assert.deepEqual(stored, {});
+});
+
+test('a different file does not reuse another upload\'s video', async () => {
+  const calls = [], stored = { iq6900_soltube_pending: JSON.stringify({ id: 'someone-else', src: 'old-signature' }) };
+  const { uploadVideo } = await loadSoltube(calls, stored);
+  assert.equal((await uploadVideo(upload)).src, 'video-signature');
+  assert.ok(calls.some((c) => c[0] === 'codeIn'));
+});
+
+test('the budget reports funding, on-chain spend and upload time', async () => {
+  const { videoBudget } = await loadSoltube([]);
+  const budget = videoBudget(6 * 1024 * 1024, 20000, 0);
+  assert.equal(budget.seconds, Math.ceil((6 * 1024 * 1024 + 20000) / 1024 * 0.2));
+  assert.ok(budget.spend < budget.total);
+  // 6 MB = 1748 chunks: fees per chunk plus the session method fee, twice the list row's.
+  assert.equal(budget.spend, (1748 + 2) * 5000 + 5000000 + 1545120 + (6 + 2) * 5000 + 3000000);
+});

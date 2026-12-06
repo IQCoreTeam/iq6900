@@ -1,11 +1,11 @@
-// One-time admin: create the feed's db_root + table on the current cluster.
-// Only the db_root creator can create the table; row writes stay open (no
+// One-time admin: create the db_root + its tables on the current cluster.
+// Only the db_root creator can create a table; row writes stay open (no
 // writers list) so any user's burner can post. Run once per cluster.
 //   RPC=<url> node admin/setup-feed.mjs <owner-keypair.json>
 import { readFileSync } from "node:fs";
 import { Connection, Keypair, Transaction, sendAndConfirmTransaction, SystemProgram } from "@solana/web3.js";
 import { contract, writer, setRpcUrl } from "@iqlabs-official/solana-sdk";
-import { dbRootSeed, feedSeed, dbRootPda, feedTablePda, FEED_LABEL, FEED_COLUMNS, FEED_ID_COL } from "../feed.js";
+import { dbRootSeed, dbRootPda, ID_COL, feedSeed, feedTablePda, FEED_LABEL, FEED_COLUMNS, soltubeSeed, soltubeTablePda, SOLTUBE_LABEL, SOLTUBE_COLUMNS } from "../feed.js";
 
 const RPC = process.env.RPC || "https://api.devnet.solana.com";
 const owner = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(process.argv[2], "utf8"))));
@@ -22,7 +22,11 @@ if (!(await connection.getAccountInfo(dbRootPda))) {
   console.log("db_root created", dbRootPda.toBase58(), sig);
 } else console.log("db_root exists", dbRootPda.toBase58());
 
-if (!(await connection.getAccountInfo(feedTablePda))) {
-  const sig = await writer.createTable(connection, owner, dbRootSeed, feedSeed, FEED_LABEL, FEED_COLUMNS, FEED_ID_COL, [], undefined, []);
-  console.log("feed table created", feedTablePda.toBase58(), sig);
-} else console.log("feed table exists", feedTablePda.toBase58());
+for (const [seed, pda, label, columns] of [
+  [feedSeed, feedTablePda, FEED_LABEL, FEED_COLUMNS],
+  [soltubeSeed, soltubeTablePda, SOLTUBE_LABEL, SOLTUBE_COLUMNS],
+]) {
+  if (await connection.getAccountInfo(pda)) { console.log(label, "table exists", pda.toBase58()); continue; }
+  const sig = await writer.createTable(connection, owner, dbRootSeed, seed, label, columns, ID_COL, [], undefined, []);
+  console.log(label, "table created", pda.toBase58(), sig);
+}

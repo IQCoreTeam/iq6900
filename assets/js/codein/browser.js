@@ -7,9 +7,10 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { setRpcUrl, reader, contract } from "@iqlabs-official/solana-sdk";
 import { deriveBurner } from "./burner.js";
 import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=1";
-import { estimateCost } from "./cost.js?v=6";
-import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=9";
-import { feedTablePda, programId } from "./feed.js";
+import { estimateCost } from "./cost.js?v=7";
+import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=10";
+import { uploadVideo, videoBudget } from "./soltube.js?v=1";
+import { feedTablePda, soltubeTablePda, programId } from "./feed.js";
 import { toAscii } from "./ascii.js?v=1";
 import { notifyGateways } from "./gateway_notify.js?v=1";
 
@@ -55,6 +56,27 @@ async function gwFetch(path, init) {
 }
 
 const feedTable = feedTablePda.toBase58();
+const soltubeTable = soltubeTablePda.toBase58();
+
+// One page of a table's rows, newest first: { rows, nextCursor }. Pass the
+// previous nextCursor as `before` to page older rows (the gateway derives the
+// cursor from its signature scan). The SDK reader returns the same row shape
+// ({...cols, __txSignature}); it is the fallback for when no gateway can read
+// the chain, taken only on the user's own RPC, since running it on the shared
+// public RPC is exactly the 429 storm the gateway avoids.
+async function readRows(tablePda, limit, before) {
+  try {
+    let path = `/table/${tablePda.toBase58()}/rows?limit=${limit}`;
+    if (before) path += `&before=${before}`;
+    const res = await gwFetch(path);
+    if (res.status === 404) return { rows: [], nextCursor: null };
+    const data = await res.json();
+    return { rows: Array.isArray(data?.rows) ? data.rows : [], nextCursor: data?.nextCursor ?? null };
+  } catch (e) {
+    if (activeRpc === DEFAULT_RPC) return { rows: [], nextCursor: null };
+    return { rows: await reader.readTableRows(tablePda, { limit }), nextCursor: null };
+  }
+}
 
 // light for a public RPC (mainnet-verified to 512KB, 0 rpc errors); medium once the user brings their own.
 export const recommendSpeed = (isOwnRpc) => (isOwnRpc ? "medium" : "light");
@@ -85,6 +107,13 @@ window.iqCodein = {
   setSpeed,
   feedTable,
   inscribeMeta,
+  // SolTube: one funded upload = the mp4 inscription + its list row (soltube.js).
+  uploadVideo,
+  videoBudget,
+  // Re-encode a video File to a small H.264 mp4 (video_compress.js). Lazy, so
+  // the encoder library only loads when a user actually uploads a video.
+  videoPresets: async () => (await import("./video_compress.js?v=1")).VIDEO_PRESETS,
+  compressVideo: async (file, preset, onProgress) => (await import("./video_compress.js?v=1")).compressVideo(file, preset, onProgress),
   // The coin's ON-CHAIN uri. Always the canonical gateway (never a custom
   // localStorage override): the path segment IS the metadata inscription's tx
   // signature, so the link stays chain-recoverable even if this host dies.
@@ -94,6 +123,8 @@ window.iqCodein = {
   // Same canonical-gateway rule for the coin image: /img reconstructs an image
   // inscription's raw bytes, /render draws text and ascii as a terminal card.
   imgUrl: (sig) => GATEWAYS[0] + "/img/" + sig + ".png",
+  // A video inscription streamed by byte range, for <video src>.
+  mediaUrl: (sig) => GATEWAYS[0] + "/media/" + sig,
   renderUrl: (sig) => GATEWAYS[0] + "/render/" + sig,
 
   // Trade link for a launch registry row shown on the board (markets and
@@ -104,27 +135,11 @@ window.iqCodein = {
     tradeName: "pump.fun",
     tradeUrl: (mint) => "https://pump.fun/coin/" + mint,
   },
-  // board = the global feed table rows; mine = the user's assets (the gateway
-  // resolves the inventory PDA our writes reference). The SDK reader returns the
-  // same row shape as the gateway ({...cols, __txSignature}), so both feed the
-  // same UI. The direct read is a fallback for when there is no chain-reading
-  // gateway (e.g. devnet); it is only taken on the user's own RPC, since running
-  // it on the shared public RPC is exactly the 429 storm the gateway avoids.
-  // Both return { rows, nextCursor }. Pass the previous nextCursor as `before`
-  // to page older rows (the gateway derives the cursor from its signature scan).
-  readBoard: async (limit = 24, before) => {
-    try {
-      let path = `/table/${feedTable}/rows?limit=${limit}`;
-      if (before) path += `&before=${before}`;
-      const res = await gwFetch(path);
-      if (res.status === 404) return { rows: [], nextCursor: null };
-      const data = await res.json();
-      return { rows: Array.isArray(data?.rows) ? data.rows : [], nextCursor: data?.nextCursor ?? null };
-    } catch (e) {
-      if (activeRpc === DEFAULT_RPC) return { rows: [], nextCursor: null };
-      return { rows: await reader.readTableRows(feedTablePda, { limit }), nextCursor: null };
-    }
-  },
+  // board = the global feed table rows; videos = the soltube table rows
+  // ({src, title, poster, who}); mine = the user's assets (the gateway resolves
+  // the inventory PDA our writes reference).
+  readBoard: (limit = 24, before) => readRows(feedTablePda, limit, before),
+  readVideos: (limit = 24, before) => readRows(soltubeTablePda, limit, before),
   // /user/{pubkey}/assets returns tx-index entries (signature, metadata, ...),
   // NOT decoded rows, so decode those signatures through /slice on the feed
   // table to get the same {kind,body,who} shape the board uses, keeping the
@@ -190,8 +205,10 @@ window.iqCodein = {
   // Best-effort after a confirmed write: tells the gateway to cache the new tx
   // and inject the row, so the board shows it before the next re-index. Never
   // block or fail the inscription on this (the write is already on chain).
-  notify: (sig, row) => notifyGateways(
-    gateways().map(gw => `${gw}/table/${feedTable}/notify`),
+  // `table` is the row's table: the feed by default, soltubeTable for a video.
+  soltubeTable,
+  notify: (sig, row, table = feedTable) => notifyGateways(
+    gateways().map(gw => `${gw}/table/${table}/notify`),
     { txSignature: sig, row },
   ),
 };

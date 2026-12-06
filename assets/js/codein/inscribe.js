@@ -7,7 +7,7 @@
 import { contract, writer } from "@iqlabs-official/solana-sdk";
 import { SystemProgram, Transaction } from "@solana/web3.js";
 import { dbRootSeed, feedSeed, programId } from "./feed.js";
-import { estimateCost, getAccountRent } from "./cost.js?v=6";
+import { estimateCost, getAccountRent } from "./cost.js?v=7";
 
 const TX_FEE = 5000;
 // A system account may not be left with 0 < balance < rent-exempt minimum, so
@@ -33,7 +33,7 @@ export async function inscribe({ connection, wallet, burner, kind, body, speed, 
   let sig;
   for (let attempt = 1; ; attempt++) {
     try {
-      sig = await writeFeedRow({ connection, burner, row, owner: wallet.publicKey, speed, onProgress });
+      sig = await writeFeedRow({ connection, burner, tableSeed: feedSeed, row, owner: wallet.publicKey, speed, onProgress });
       break;
     } catch (e) {
       if (attempt >= 2) throw e;
@@ -53,13 +53,14 @@ export async function inscribe({ connection, wallet, burner, kind, body, speed, 
   return { sig };
 }
 
-// Write one feed-table row, funding-free: the burner must already hold enough.
-// The single source of truth for "inscribe this row referencing owner's
-// inventory PDA". inscribe() funds + sweeps around it with a retry; the NFT
-// mint funds once for several writes and calls it directly. Returns the tx sig.
-export async function writeFeedRow({ connection, burner, row, owner, speed, onProgress }) {
+// Write one row into a table of the feed db_root, funding-free: the burner must
+// already hold enough. The single source of truth for "inscribe this row
+// referencing owner's inventory PDA". inscribe() funds + sweeps around it with
+// a retry; a SolTube upload funds once for two writes and calls it directly.
+// Returns the tx sig.
+export async function writeFeedRow({ connection, burner, tableSeed, row, owner, speed, onProgress }) {
   const userInvPda = contract.getUserInventoryPda(owner, programId);
-  return writer.writeRow(connection, burner, dbRootSeed, feedSeed, row, false, [userInvPda], { speed, onProgress });
+  return writer.writeRow(connection, burner, dbRootSeed, tableSeed, row, false, [userInvPda], { speed, onProgress });
 }
 
 // A PLAIN code-in write - no table, no board row, no inventory reference.
