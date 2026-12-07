@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=2";
+    const templateUrl = "./html/sections/soltube.html?ver=3";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -95,22 +95,28 @@
       if (loading && before) return;
       const gen = before ? feedGen : ++feedGen;
       loading = true;
-      if (!before) $("#stb_grid").empty();
-      $("#stb_status").removeClass("hide").find(".ticker").removeClass("hide");
-      $("#stb_status_text").text(before ? "loading more videos..." : "loading videos...");
+      // A first page loads behind card-shaped placeholders; only a further
+      // page shows the "loading more" ticker under the cards already there.
+      if (!before) {
+        $("#stb_grid").empty();
+        for (let i = 0; i < 8; i++) $("#stb_grid").append("<div class='card skel' aria-hidden='true'><div class='thumb'></div><div class='info'><span class='av'></span><div style='flex:1;min-width:0'><div class='line'></div><div class='line'></div></div></div></div>");
+      }
+      $("#stb_status").toggleClass("hide", !before).find(".ticker").removeClass("hide");
+      $("#stb_status_text").text("loading more videos...");
       let page;
       try { page = tab === "mine" ? await api.readMyVideos(who) : await api.readVideos(24, before); }
       catch (e) { page = null; }
       if (gen !== feedGen) return;
       loading = false;
+      $("#stb_grid .skel").remove();
+      $("#stb_status").removeClass("hide");
       if (!page) { $("#stb_status .ticker").addClass("hide"); $("#stb_status_text").text("could not load videos. refresh to retry."); return; }
       const rows = page.rows.filter((row) => row && SIG.test(String(row.src)) && row.__txSignature);
       rows.forEach((row) => $("#stb_grid").append(card(row)));
       cursor = tab === "all" ? page.nextCursor : null;
       const empty = !$("#stb_grid").children().length;
       $("#stb_status").toggleClass("hide", !cursor && !empty).find(".ticker").toggleClass("hide", empty);
-      if (empty) $("#stb_status_text").text(tab === "mine" ? "you have not uploaded a video yet." : "no videos yet. upload the first one.");
-      else $("#stb_status_text").text("loading more videos...");
+      if (empty) $("#stb_status_text").text(tab === "mine" ? "you have no videos yet." : "no videos yet.");
     }
 
     function thumb($box, poster) {

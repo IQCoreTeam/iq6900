@@ -45,6 +45,14 @@
 #stb .card .title{color:var(--fg);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
 #stb .card .sub{font-size:10px;color:var(--mute);margin-top:4px}
 #stb .card .sub + .sub{margin-top:2px}
+/* first-page placeholders: the shape of a card, no content */
+#stb .skel{animation:stb-pulse 1.2s ease-in-out infinite alternate}
+#stb .skel .thumb{border-color:rgba(232,228,214,.18)}
+#stb .skel .av{border-color:rgba(232,228,214,.18)}
+#stb .skel .line{height:10px;border-radius:3px;background:rgba(232,228,214,.12);margin-top:4px}
+#stb .skel .line + .line{width:55%;margin-top:8px}
+@keyframes stb-pulse{from{opacity:.45}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#stb .skel{animation:none}}
 #stb #stb_status{margin-top:26px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:11px;letter-spacing:.14em;color:var(--mute)}
 #stb .ticker{width:120px;height:8px;border:1px solid var(--line2);border-radius:4px;overflow:hidden}
 #stb .ticker div{width:55%;height:100%;background:repeating-linear-gradient(90deg,rgba(232,228,214,.9) 0 6px,transparent 6px 9px)}
@@ -184,9 +192,9 @@
 
     <main class="feed">
       <div id="stb_grid"></div>
-      <div id="stb_status" role="status">
+      <div id="stb_status" role="status" class="hide">
         <div class="ticker" aria-hidden="true"><div></div></div>
-        <span id="stb_status_text">loading videos...</span>
+        <span id="stb_status_text"></span>
       </div>
     </main>
   </div>
