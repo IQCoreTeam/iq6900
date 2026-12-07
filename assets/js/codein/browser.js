@@ -109,14 +109,17 @@ async function sliceRow(table, sig) {
   return res.ok ? ((await res.json()).rows || [])[0] || null : null;
 }
 
-// light for a public RPC (mainnet-verified to 512KB, 0 rpc errors); medium once the user brings their own.
-export const recommendSpeed = (isOwnRpc) => (isOwnRpc ? "medium" : "light");
+// light (2 sends a second) whatever the RPC. It is mainnet-verified to 512KB on
+// the public RPC with 0 errors, and a user's own key is not assumed to allow
+// more: a free Helius key sits far below "medium" (50 a second) and answered
+// an upload with hundreds of 429s. Faster profiles are a manual pick.
+export const recommendSpeed = () => "light";
 
 // Manual speed override from the big-file popup; "auto" defers to recommendSpeed.
 const SPEED_KEY = "iq6900_speed";
 const getSpeed = () => { try { return localStorage.getItem(SPEED_KEY) || "auto"; } catch (e) { return "auto"; } };
 // The speed a write should use: the user's manual pick, else the RPC's default.
-const uploadSpeed = () => (getSpeed() !== "auto" ? getSpeed() : recommendSpeed(activeRpc !== DEFAULT_RPC));
+const uploadSpeed = () => (getSpeed() !== "auto" ? getSpeed() : recommendSpeed());
 const setSpeed = (s) => { try { s === "auto" ? localStorage.removeItem(SPEED_KEY) : localStorage.setItem(SPEED_KEY, s); } catch (e) {} };
 
 window.iqCodein = {

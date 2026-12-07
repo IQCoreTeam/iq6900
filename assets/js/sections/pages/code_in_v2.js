@@ -932,7 +932,7 @@
       const wallet = { publicKey: walletProvider.publicKey, signTransaction: (tx) => walletProvider.signTransaction(tx) };
       const connection = adapter.connect();
       const manual = adapter.getSpeed();
-      const speed = manual !== "auto" ? manual : adapter.recommendSpeed(adapter.hasOwnRpc());
+      const speed = manual !== "auto" ? manual : adapter.recommendSpeed();
       return adapter.inscribe({
         connection, wallet, burner, kind, body, speed,
         onProgress: (pct) => onPct && onPct(pct, "writing " + pct + "%"),
