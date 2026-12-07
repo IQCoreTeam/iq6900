@@ -115,6 +115,10 @@
 #stb .pct span{font-size:13px}
 #stb .prog{position:relative;height:30px;border:1px solid var(--line2);border-radius:4px;overflow:hidden;background:rgba(0,0,0,.3)}
 #stb .prog div{position:absolute;left:0;top:0;bottom:0;width:0;background:repeating-linear-gradient(90deg,rgba(232,228,214,.9) 0 6px,transparent 6px 9px);transition:width .4s}
+/* no landed chunk reported yet: the bar shows activity, not an amount */
+#stb .prog.wait div{width:100%!important;opacity:.45;animation:stb-slide .5s linear infinite}
+@keyframes stb-slide{from{background-position:0 0}to{background-position:9px 0}}
+@media (prefers-reduced-motion:reduce){#stb .prog.wait div{animation:none}}
 #stb .todo{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.6}
 #stb .todo li{color:var(--mute)}
 #stb .todo li.done{color:var(--hi)}

@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=4";
+    const templateUrl = "./html/sections/soltube.html?ver=5";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -349,13 +349,28 @@
           .text((i < at ? "[x] " : i === at ? "[>] " : "[ ] ") + label);
       });
     }
+    // The SDK reports landed chunks once per send window (60 chunks on the
+    // public RPC, 1500 on a user's own), not per chunk, so a small upload can
+    // go from nothing to all in one report. Until the first report there is no
+    // amount to show: the bar only signals activity.
     function progress(percent, startedAt) {
       const budget = picked.budget, elapsed = (Date.now() - startedAt) / 1000, sent = Math.round(budget.chunks * percent / 100);
+      const waiting = percent <= 0;
+      $("#stb_w_bar").toggleClass("wait", waiting);
+      if (waiting) {
+        $("#stb_w_bar").removeAttr("aria-valuenow");
+        $("#stb_w_pct").text("SENDING");
+        $("#stb_w_left").text("progress appears as chunks land");
+        $("#stb_w_chunks").text(budget.chunks.toLocaleString() + " to send");
+        $("#stb_w_speed").text("-");
+        $("#stb_w_spent").text("-");
+        return;
+      }
       $("#stb_w_pct").text(Math.round(percent) + "%");
       $("#stb_w_bar").attr("aria-valuenow", Math.round(percent)).children().css("width", percent + "%");
       $("#stb_w_left").text(percent > 0 && percent < 100 ? "about " + span(elapsed * (100 - percent) / percent).toLowerCase() + " left" : "");
       $("#stb_w_chunks").text(sent.toLocaleString() + " / " + budget.chunks.toLocaleString());
-      $("#stb_w_speed").text(percent > 0 ? (sent / elapsed).toFixed(1) + " per second" : "starting");
+      $("#stb_w_speed").text((sent / elapsed).toFixed(1) + " per second");
       $("#stb_w_spent").text(sol((budget.network + budget.fee) * percent / 100));
     }
 
@@ -389,6 +404,7 @@
       } catch (e) {
         console.error("[soltube] upload paused:", e, (e && e.logs) || "");
         $("#stb_w_live").text("// PAUSED · NOTHING IS LOST");
+        $("#stb_w_bar").removeClass("wait");
         $("#stb_w_left").text("");
         $("#stb_w_note").text("// the upload stopped: " + String((e && e.message) || e) + ". RETRY continues from where it stopped. your SOL stays in your session account until then.");
         $("#stb_w_fail").removeClass("hide");
