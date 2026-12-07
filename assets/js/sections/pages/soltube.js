@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=3";
+    const templateUrl = "./html/sections/soltube.html?ver=4";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -18,6 +18,7 @@
     let feedGen = 0;       // a fresh load supersedes in-flight ones
     let picked = null;     // { file, name, dur, poster } then { video, card } once shrunk
     let watching = null;   // row shown in watch.exe
+    const profiles = new Map(); // wallet -> its IQ profile lookup, one request per wallet
 
     function init(v) {
       try {
@@ -132,10 +133,25 @@
       const link = () => $("<a>").attr("href", api.watchUrl(row.__txSignature)).on("click", watch);
       const $text = $("<div style='min-width:0'>")
         .append(link().addClass("title").text(String(row.title || "untitled")))
-        .append($("<div class='sub'>").text(short(owner)))
+        .append($("<div class='sub who'>").text(short(owner)))
         .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + (Number(row.res) || 0) + "p · " + megabytes(Number(row.size) || 0)));
       const $avatar = $("<button type='button' class='av' aria-label='Open uploader profile' aria-haspopup='dialog'>").text(owner.slice(0, 2)).on("click", () => openProfile(owner));
+      profileOf(owner).then((profile) => {
+        if (profile.name) $text.find(".who").text(profile.name);
+        face($avatar, owner, profile);
+      });
       return $("<div class='card'>").append(link().append($thumb)).append($("<div class='info'>").append($avatar).append($text));
+    }
+
+    function profileOf(owner) {
+      if (!profiles.has(owner)) profiles.set(owner, api.readProfile(owner));
+      return profiles.get(owner);
+    }
+    // Fill an avatar with the profile picture; the wallet's initials stay
+    // when there is none or it fails to load.
+    function face($box, owner, profile) {
+      if (!profile.picture) return;
+      $box.empty().append($("<img alt=''>").attr("src", profile.picture).on("error", () => $box.empty().text(owner.slice(0, 2))));
     }
 
     // ---- profile.exe ----
@@ -150,10 +166,10 @@
       // Editing happens on your own profile page; without a connected wallet the browser's home leads there.
       $("#stb_p_how").attr("href", who ? api.profileUrl(who) : "https://browser.iqlabs.dev/");
       $("#stb_profile_win").data("owner", owner)[0].showModal();
-      api.readProfile(owner).then((profile) => {
+      profileOf(owner).then((profile) => {
         if ($("#stb_profile_win").data("owner") !== owner) return;
         if (profile.name) $("#stb_p_name").text(profile.name);
-        if (profile.picture) $("#stb_p_face").empty().append($("<img alt=''>").attr("src", profile.picture).on("error", function () { $("#stb_p_face").empty().text(owner.slice(0, 2)); }));
+        face($("#stb_p_face"), owner, profile);
       });
     }
 
