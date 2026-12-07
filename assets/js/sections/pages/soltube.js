@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=5";
+    const templateUrl = "./html/sections/soltube.html?ver=6";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -32,7 +32,7 @@
       } catch (e) {}
       $.ajax({ url: templateUrl, dataType: "html", type: "get", global: false, success: (html) => {
         $("#main_section").show().empty().append($(html));
-        const start = () => { api = window.iqCodeinChains.solana; wire(); loadVideos(); if (v && SIG.test(v)) openWatch(v); };
+        const start = () => { api = window.iqCodeinChains.solana; wire(); loadVideos(); restore(); if (v && SIG.test(v)) openWatch(v); };
         if (window.iqCodeinChains && window.iqCodeinChains.solana) start();
         else window.addEventListener("iqcodein:ready", start, { once: true });
       }});
@@ -189,6 +189,7 @@
       $("#stb_v_meta").text("owner: " + short(owner) + " · sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + " · " + megabytes(size) + " · " + chunksOf(size).toLocaleString() + " chunks · " +
         (refunded === undefined ? $.code_in_v2.relTime(watching.__blockTime) + " ago" : "just now"));
       $("#stb_profile").attr("href", api.profileUrl(owner));
+      ownerControls();
       $("#stb_won, #stb_won_note").toggleClass("hide", refunded === undefined);
       $("#stb_won_refund").text(refunded ? sol(refunded) + " went back to your wallet." : "");
       try { const url = new URL(window.location.href); url.searchParams.set("v", sig); history.replaceState(history.state, "", url); } catch (e) {}
@@ -207,6 +208,23 @@
     }
 
     // ---- wallet ----
+    // Pick up a wallet that already trusts this site, without a popup, so the
+    // owner's own controls show on a fresh page load.
+    async function restore() {
+      try {
+        const address = await api.connectWallet({ onlyIfTrusted: true });
+        if (!address || who) return;
+        who = address; provider = api.getWalletProvider();
+        ownerControls();
+      } catch (e) { /* locked or unapproved wallet: stay signed out */ }
+    }
+    // Controls only the uploader gets on the video open in watch.exe. Launching
+    // lives on inscribe.codes; the link names the video so it can be picked up there.
+    function ownerControls() {
+      const mine = !!watching && !!who && watching.who === who;
+      $("#stb_token").toggleClass("hide", !mine).attr("href", mine ? "https://inscribe.codes/?view=token&video=" + encodeURIComponent(watching.__txSignature) : null);
+    }
+
     // Connects the saved or only wallet; the picker opens only when several
     // could connect. Resolves to the address, or null when the user backs out.
     async function connect() {
@@ -222,6 +240,7 @@
       if (!address) return null;
       if (address !== who) burner = null;
       who = address; provider = api.getWalletProvider();
+      ownerControls();
       return who;
     }
     function pickWallet() {
