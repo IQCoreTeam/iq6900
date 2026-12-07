@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=6";
+    const templateUrl = "./html/sections/soltube.html?ver=7";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -18,6 +18,20 @@
     let feedGen = 0;       // a fresh load supersedes in-flight ones
     let picked = null;     // { file, name, dur, poster } then { video, card } once shrunk
     let watching = null;   // row shown in watch.exe
+    // The upload in flight, kept in this browser only, so a reload can pick it
+    // up: { video, card, who, budget }. The shrunk video itself has to be kept
+    // because encoding the same file again gives different bytes, and the SDK
+    // only skips chunks whose content matches what already landed.
+    const kept = (mode, run) => new Promise((resolve, reject) => {
+      const open = indexedDB.open("iq6900_soltube", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("upload");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("upload", mode), request = run(tx.objectStore("upload"));
+        tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+        tx.onerror = () => { open.result.close(); reject(tx.error); };
+      };
+    });
     const profiles = new Map(); // wallet -> its IQ profile lookup, one request per wallet
 
     function init(v) {
@@ -32,7 +46,7 @@
       } catch (e) {}
       $.ajax({ url: templateUrl, dataType: "html", type: "get", global: false, success: (html) => {
         $("#main_section").show().empty().append($(html));
-        const start = () => { api = window.iqCodeinChains.solana; wire(); loadVideos(); restore(); if (v && SIG.test(v)) openWatch(v); };
+        const start = () => { api = window.iqCodeinChains.solana; wire(); loadVideos(); restore(); offerResume(); if (v && SIG.test(v)) openWatch(v); };
         if (window.iqCodeinChains && window.iqCodeinChains.solana) start();
         else window.addEventListener("iqcodein:ready", start, { once: true });
       }});
@@ -54,6 +68,8 @@
       $("#stb_file").on("change", onFile);
       $("#stb_price_go").on("click", toPrice);
       $("#stb_start, #stb_retry").on("click", startUpload);
+      $("#stb_resume_go").on("click", resume);
+      $("#stb_resume_drop").on("click", discard);
       // Esc must not drop a running upload's window.
       $("#stb_upload").on("cancel", (e) => { if (!$("[data-step=write]").hasClass("hide") && $("#stb_w_fail").hasClass("hide")) e.preventDefault(); });
       $("#stb_watch").on("close", closeWatch);
@@ -393,12 +409,45 @@
       $("#stb_w_spent").text(sol((budget.network + budget.fee) * percent / 100));
     }
 
-    // CONFIRM + START and RETRY both land here: the engine resumes a stalled
-    // upload from the chunks that already landed.
+    // ---- an unfinished upload, after a reload ----
+    async function offerResume() {
+      const upload = await kept("readonly", (store) => store.get("current")).catch(() => null);
+      $("#stb_resume").toggleClass("hide", !upload);
+      if (upload) $("#stb_resume_what").text(upload.card.title + " · " + megabytes(upload.card.size) + " · wallet " + short(upload.who));
+    }
+    // Continue it with the wallet that started it: the same burner holds its
+    // funds and the session its landed chunks, so only the rest is sent.
+    async function resume() {
+      const upload = await kept("readonly", (store) => store.get("current")).catch(() => null);
+      if (!upload) return offerResume();
+      const keys = await signer();
+      if (!keys) return;
+      if (who !== upload.who) { alert("this upload was started by wallet " + short(upload.who) + ". connect that wallet to resume it."); return; }
+      picked = { video: upload.video, card: upload.card, budget: upload.budget };
+      $("#stb_title").val(upload.card.title);
+      if (!$("#stb_upload")[0].open) $("#stb_upload")[0].showModal();
+      startUpload();
+    }
+    // Drop it and send whatever its burner still holds back to the wallet.
+    // Chunks already written stay on chain and their fees are spent.
+    async function discard() {
+      if (!confirm("discard this unfinished upload? what was already written stays on chain and is not refunded.")) return;
+      await kept("readwrite", (store) => store.delete("current")).catch(() => {});
+      offerResume();
+      const keys = await signer();
+      if (!keys) return;
+      const back = await api.sweep(api.connect(), keys.burner, keys.wallet.publicKey).catch(() => 0);
+      if (back) alert(sol(back) + " went back to your wallet.");
+    }
+
+    // CONFIRM + START, RETRY and RESUME all land here: the engine resumes a
+    // stalled upload from the chunks that already landed.
     async function startUpload() {
       const keys = await signer();
       if (!keys) return;
       picked.card.title = $("#stb_title").val().trim().slice(0, 100) || picked.card.title;
+      await kept("readwrite", (store) => store.put({ video: picked.video, card: picked.card, who, budget: picked.budget }, "current")).catch((e) => console.warn("[soltube] this upload will not survive a reload:", e));
+      offerResume();
       $("#stb_w_file").text(picked.card.title + " · " + megabytes(picked.card.size));
       $("#stb_w_live").text("// WRITING TO SOLANA · KEEP THIS TAB OPEN");
       $("#stb_w_fail").addClass("hide");
@@ -415,6 +464,7 @@
         const row = { src: result.src, ...picked.card, who, __txSignature: result.sig, __blockTime: Math.floor(Date.now() / 1000) };
         Promise.resolve().then(() => api.notify(result.sig, { src: result.src, ...picked.card, who }, api.soltubeTable)).catch(() => {});
         picked = null;
+        kept("readwrite", (store) => store.delete("current")).catch(() => {}).then(offerResume);
         $("#stb_pick_thumb").empty().append(playIcon); $("#stb_pick_name").text("no video chosen"); $("#stb_pick_dur").text("");
         $("#stb_pick_btn").text("CHOOSE A VIDEO"); $("#stb_price_go").prop("disabled", true);
         $("#stb_upload")[0].close();
