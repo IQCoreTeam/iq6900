@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=9";
+    const templateUrl = "./html/sections/soltube.html?ver=10";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -79,7 +79,7 @@
         const video = $("#stb_video")[0], box = this.getBoundingClientRect();
         if (video.duration) video.currentTime = video.duration * Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
       });
-      $("#stb_mute").on("click", () => { const video = $("#stb_video")[0]; video.muted = !video.muted; });
+      $("#stb_mute").html(muteIcon).on("click", () => { const video = $("#stb_video")[0]; video.muted = !video.muted; });
       $("#stb_vol").on("input", function () { const video = $("#stb_video")[0]; video.volume = Number(this.value); video.muted = !video.volume; });
       $("#stb_video").on("volumechange", function () {
         $("#stb_mute").toggleClass("off", this.muted).attr("aria-label", this.muted ? "Unmute" : "Mute");
@@ -109,6 +109,7 @@
     const span = (seconds) => (seconds < 90 ? Math.max(1, Math.round(seconds)) + " SEC" : Math.round(seconds / 60) + " MIN");
     // Chunks the mp4 occupies on chain: its base64 data URL in 3600-char pieces.
     const chunksOf = (bytes) => Math.ceil((22 + Math.ceil(bytes / 3) * 4) / 3600);
+    const muteIcon = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M2 6h2.5L8 3v10L4.5 10H2z"></path><path class="on" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.6a6 6 0 0 1 0 8.8"></path><path class="x" d="M10.5 6l4 4M14.5 6l-4 4"></path></svg>';
     const playIcon = '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M10 6 L28 17 L10 28 Z" fill="none" stroke="#ff5a4e" stroke-width="2" stroke-linejoin="round"></path></svg>';
 
     // ---- feed ----
@@ -164,6 +165,7 @@
     function card(row) {
       const owner = String(row.who || "");
       const $thumb = thumb($("<div class='thumb'>"), row.poster).append($("<span class='dur'>").text(clock(Number(row.dur) || 0)));
+      hoverPreview($thumb, row);
       const watch = (e) => { e.preventDefault(); openWatch(row.__txSignature, row); };
       const link = () => $("<a>").attr("href", api.watchUrl(row.__txSignature)).on("click", watch);
       const $text = $("<div style='min-width:0'>")
@@ -176,6 +178,43 @@
         face($avatar, owner, profile);
       });
       return $("<div class='card'>").append(link().append($thumb)).append($("<div class='info'>").append($avatar).append($text));
+    }
+
+    // Resting the pointer on a card plays its video there, muted, with a bar
+    // to skip along it and the frame under the pointer shown above the bar.
+    // Nothing is fetched until the pointer has stayed, and all of it is torn
+    // down on leaving so a pass over the grid starts no downloads.
+    function hoverPreview($thumb, row) {
+      if (!window.matchMedia("(hover: hover)").matches) return;
+      let timer = 0;
+      $thumb.on("mouseenter", () => { timer = setTimeout(start, 400); }).on("mouseleave", () => {
+        clearTimeout(timer);
+        $thumb.find("video").each(function () { this.pause(); this.removeAttribute("src"); this.load(); });
+        $thumb.removeClass("live").find(".pv").remove();
+      });
+      function start() {
+        const video = $("<video class='pv' muted playsinline>").attr("src", api.mediaUrl(row.src))[0];
+        const peek = $("<video muted playsinline preload='auto'>").attr("src", video.src)[0];
+        const $fill = $("<div>"), $time = $("<span>");
+        const $peek = $("<div class='pv peek hide'>").append(peek).append($time);
+        const $scrub = $("<div class='pv scrub'>").append($("<div>").append($fill));
+        const part = (e) => { const box = $scrub[0].getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - box.left - 10) / (box.width - 20))); };
+        const stay = (e) => { e.preventDefault(); e.stopPropagation(); }; // the card is a link to the watch window
+        $scrub.on("mousemove", (e) => {
+          if (!video.duration) return;
+          peek.currentTime = part(e) * video.duration;
+          $time.text(clock(peek.currentTime));
+          $peek.removeClass("hide").css("left", "clamp(70px, " + (e.clientX - $thumb[0].getBoundingClientRect().left) + "px, calc(100% - 70px))");
+        }).on("mouseleave", () => $peek.addClass("hide"))
+          .on("click", (e) => { stay(e); if (video.duration) video.currentTime = part(e) * video.duration; });
+        const $mute = $("<button type='button' class='pv muter off' aria-label='Unmute'>").html(muteIcon).on("click", (e) => {
+          stay(e); video.muted = !video.muted;
+          $mute.toggleClass("off", video.muted).attr("aria-label", video.muted ? "Unmute" : "Mute");
+        });
+        $(video).on("timeupdate", () => { if (video.duration) $fill.css("width", (video.currentTime / video.duration * 100) + "%"); });
+        $thumb.addClass("live").append(video, $scrub, $peek, $mute);
+        video.play().catch(() => {});
+      }
     }
 
     function profileOf(owner) {
