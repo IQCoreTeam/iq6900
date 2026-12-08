@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=7";
+    const templateUrl = "./html/sections/soltube.html?ver=8";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -150,7 +150,7 @@
       const $text = $("<div style='min-width:0'>")
         .append(link().addClass("title").text(String(row.title || "untitled")))
         .append($("<div class='sub who'>").text(short(owner)))
-        .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + (Number(row.res) || 0) + "p · " + megabytes(Number(row.size) || 0)));
+        .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + megabytes(Number(row.size) || 0)));
       const $avatar = $("<button type='button' class='av' aria-label='Open uploader profile' aria-haspopup='dialog'>").text(owner.slice(0, 2)).on("click", () => openProfile(owner));
       profileOf(owner).then((profile) => {
         if (profile.name) $text.find(".who").text(profile.name);
@@ -199,7 +199,7 @@
       video.src = api.mediaUrl(watching.src);
       if (IMAGE.test(String(watching.poster))) video.poster = watching.poster; else video.removeAttribute("poster");
       $("#stb_play").removeClass("hide");
-      $("#stb_cur").text("0:00"); $("#stb_len").text(clock(Number(watching.dur) || 0)); $("#stb_res").text((Number(watching.res) || 0) + "p");
+      $("#stb_cur").text("0:00"); $("#stb_len").text(clock(Number(watching.dur) || 0));
       $("#stb_seek > div > div").css("width", "0%");
       $("#stb_v_title").text(String(watching.title || "untitled"));
       $("#stb_v_meta").text("owner: " + short(owner) + " · sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + " · " + megabytes(size) + " · " + chunksOf(size).toLocaleString() + " chunks · " +
