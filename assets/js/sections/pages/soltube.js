@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=8";
+    const templateUrl = "./html/sections/soltube.html?ver=9";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -79,6 +79,18 @@
         const video = $("#stb_video")[0], box = this.getBoundingClientRect();
         if (video.duration) video.currentTime = video.duration * Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
       });
+      $("#stb_mute").on("click", () => { const video = $("#stb_video")[0]; video.muted = !video.muted; });
+      $("#stb_vol").on("input", function () { const video = $("#stb_video")[0]; video.volume = Number(this.value); video.muted = !video.volume; });
+      $("#stb_video").on("volumechange", function () {
+        $("#stb_mute").toggleClass("off", this.muted).attr("aria-label", this.muted ? "Unmute" : "Mute");
+        $("#stb_vol").val(this.muted ? 0 : this.volume);
+      });
+      $("#stb_full").on("click", () => {
+        const box = $("#stb .player")[0], video = $("#stb_video")[0];
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (box.requestFullscreen) box.requestFullscreen();
+        else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); // iPhone: only the video itself goes full screen
+      });
       $("#stb_share").on("click", () => window.open("https://x.com/intent/tweet?text=" + encodeURIComponent("my video, on-chain forever via @IQLabsOfficial soltube") + "&url=" + encodeURIComponent(api.watchUrl(watching.__txSignature)), "_blank"));
       $("#stb_copy").on("click", function () {
         const $b = $(this), link = api.watchUrl(watching.__txSignature);
@@ -101,11 +113,18 @@
 
     // ---- feed ----
     function switchTab(next) {
-      if (next === "mine" && !who) { connect().then((address) => { if (address) switchTab("mine"); }); return; }
       tab = next;
       $("#stb_tab_all").toggleClass("on", tab === "all").text((tab === "all" ? "> " : "  ") + "all videos");
       $("#stb_tab_mine").toggleClass("on", tab === "mine").text((tab === "mine" ? "> " : "  ") + "my videos");
-      loadVideos();
+      if (tab === "all" || who) { loadVideos(); return; }
+      // "my videos" needs a wallet to know whose. The tab says so in place and
+      // asks for one; backing out of the wallet leaves the line, not an alert.
+      feedGen++; loading = false;
+      $("#stb_grid").empty();
+      $("#stb_status").removeClass("hide").find(".ticker").addClass("hide");
+      $("#stb_status_text").text("connect a wallet to see your videos.");
+      connect((reason) => { if (/no solana wallet/i.test(reason)) $("#stb_status_text").text("no Solana wallet found. install Phantom, Jupiter, Backpack or Solflare to see your videos."); })
+        .then((address) => { if (address && tab === "mine") loadVideos(); });
     }
 
     async function loadVideos(before) {
@@ -243,15 +262,15 @@
 
     // Connects the saved or only wallet; the picker opens only when several
     // could connect. Resolves to the address, or null when the user backs out.
-    async function connect() {
+    async function connect(fail = alert) {
       let address;
       try { address = await api.connectWallet({}); }
       catch (e) {
-        if (!/choose a solana wallet/i.test(String(e && e.message))) { alert(String((e && e.message) || e)); return null; }
+        if (!/choose a solana wallet/i.test(String(e && e.message))) { fail(String((e && e.message) || e)); return null; }
         const walletId = await pickWallet();
         if (!walletId) return null;
         try { address = await api.connectWallet({ walletId }); }
-        catch (e2) { alert(String((e2 && e2.message) || e2)); return null; }
+        catch (e2) { fail(String((e2 && e2.message) || e2)); return null; }
       }
       if (!address) return null;
       if (address !== who) burner = null;
