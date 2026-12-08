@@ -6,7 +6,7 @@
 
     function tokenomicsPage() {
         let $tokenomicsPageElement;
-        const $tokenomicsPageTemplateUrl = "./html/sections/tokenomics_page.html?ver=20260801a";
+        const $tokenomicsPageTemplateUrl = "./html/sections/tokenomics_page.html?ver=20261208";
 
         function init() {
             loadTokenomicsPageTemplate();
