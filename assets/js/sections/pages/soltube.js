@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=14";
+    const templateUrl = "./html/sections/soltube.html?ver=16";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -301,6 +301,7 @@
     function ownerControls() {
       const mine = !!watching && !!who && watching.who === who;
       $("#stb_token").toggleClass("hide", !mine).attr("href", mine ? "https://inscribe.codes/?view=token&video=" + encodeURIComponent(watching.__txSignature) : null);
+      $("#stb_nft").toggleClass("hide", !mine).attr("href", mine ? "https://inscribe.codes/?view=nft&single=" + encodeURIComponent(watching.__txSignature) : null);
     }
 
     // Connects the saved or only wallet; the picker opens only when several
