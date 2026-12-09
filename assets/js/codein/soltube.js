@@ -11,6 +11,32 @@ import { topUp, sweep, writeFeedRow } from "./inscribe.js?v=11";
 // The landed video of an unfinished upload. A retry of the same file skips
 // straight to the row instead of paying for the bytes twice.
 const PENDING_KEY = "iq6900_soltube_pending";
+// Gateway /media/:id raw byte cap (100 MiB).
+export const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
+
+export function videoMime(video) {
+  const match = /^data:(video\/(?:mp4|webm))(?:;[^,]*)?;base64,/i.exec(String(video || ""));
+  return match ? match[1].toLowerCase() : "video/mp4";
+}
+
+export function videoFilename(mime) {
+  return mime === "video/webm" ? "video.webm" : "video.mp4";
+}
+
+function rawDataUrlBytes(video) {
+  const text = String(video || "");
+  const comma = text.indexOf(",");
+  if (comma < 0) return size(text);
+  const b64 = text.slice(comma + 1);
+  const pad = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return Math.floor(b64.length * 3 / 4) - pad;
+}
+
+function assertUnderMediaCap(video) {
+  if (rawDataUrlBytes(video) > MAX_MEDIA_BYTES) {
+    throw new Error("video exceeds the 100 MiB gateway limit. pick a smaller preset (240p or ultra).");
+  }
+}
 
 // What an upload of `videoBytes` plus its `rowBytes` list row costs, in
 // lamports. `network` is every tx fee plus the session account the chunks pass
@@ -38,13 +64,15 @@ const rowSize = (card, wallet) => size(rowOf("1".repeat(88), card, wallet));
 // The budget for this exact upload, quoting only the inscription accounts the
 // burner still lacks. Reads the chain, spends nothing.
 export async function quoteVideo({ connection, wallet, burner, video, card }) {
+  assertUnderMediaCap(video);
   return videoBudget(size(video), rowSize(card, wallet), await getAccountRent(connection, burner.publicKey));
 }
 
-// `video` and `card.poster` are base64 data URLs (video/mp4 and a small image);
+// `video` and `card.poster` are base64 data URLs (video/mp4 or video/webm and a small image);
 // `card` is the row's other columns: { title, poster, dur, res, size }.
 // onStage reports "funded", "listing" and "refund" as each step begins.
 export async function uploadVideo({ connection, wallet, burner, video, card, speed, onProgress, onStage }) {
+  assertUnderMediaCap(video);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(video));
   const id = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
   let pending = null;
@@ -57,7 +85,8 @@ export async function uploadVideo({ connection, wallet, burner, video, card, spe
   onStage("funded");
 
   if (!src) {
-    src = await writer.codeIn({ connection, signer: burner }, video, "video.mp4", 0, "video/mp4", onProgress, speed);
+    const mime = videoMime(video);
+    src = await writer.codeIn({ connection, signer: burner }, video, videoFilename(mime), 0, mime, onProgress, speed);
     try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id, src })); } catch (e) {}
   }
   onStage("listing");
