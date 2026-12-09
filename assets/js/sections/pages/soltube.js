@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=10";
+    const templateUrl = "./html/sections/soltube.html?ver=11";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -350,7 +350,7 @@
       $("#stb_upload section").each(function () { $(this).toggleClass("hide", $(this).data("step") !== step); });
     }
     function openUpload() {
-      go(api.hasOwnRpc() ? "pick" : "key");
+      go("pick");
       if (!$("#stb_upload")[0].open) $("#stb_upload")[0].showModal();
     }
     function saveKey() {
@@ -358,7 +358,13 @@
       if (!value) { $("#stb_key").trigger("focus"); return; }
       api.setRpc(/^https?:\/\//i.test(value) ? value : "https://mainnet.helius-rpc.com/?api-key=" + encodeURIComponent(value));
       $("#stb_key").val("");
-      go("pick");
+      rpcNote();
+      go("price");
+    }
+    // The key step is optional and sits behind this one line of the price step.
+    function rpcNote() {
+      $("#stb_speed").text(api.hasOwnRpc() ? "uploading through your own RPC key." : "have your own RPC key?");
+      $("#stb_key_open").text(api.hasOwnRpc() ? "change it" : "use it");
     }
 
     // Read the chosen file's length and frame size, and grab its poster frame.
@@ -424,7 +430,7 @@
         $("#stb_r_rent").text(sol(budget.accountRent));
         $("#stb_r_buffer").text(sol(budget.buffer));
         $("#stb_r_total").text(sol(budget.total));
-        $("#stb_speed").text("speed: " + (api.hasOwnRpc() ? "your own RPC key." : "the shared public RPC."));
+        rpcNote();
         go("price");
       } catch (e) {
         console.error("[soltube] price failed:", e);
