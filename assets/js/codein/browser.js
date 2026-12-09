@@ -9,7 +9,7 @@ import { deriveBurner } from "./burner.js";
 import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=1";
 import { estimateCost, estimateSeconds, syncRent } from "./cost.js?v=8";
 import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=13";
-import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=4";
+import { uploadVideo, quoteVideo, videoBudget, postComment } from "./soltube.js?v=4";
 import { readLikes, setLike } from "./likes.js?v=1";
 import { feedTablePda, soltubeTablePda, commentsTablePda, commentAnchor, programId } from "./feed.js?v=2";
 import { toAscii } from "./ascii.js?v=1";
@@ -146,13 +146,16 @@ window.iqCodein = {
   uploadSpeed,
   feedTable,
   inscribeMeta,
-  // SolTube: one funded upload = the mp4 inscription + its list row (soltube.js).
+  // SolTube: one funded upload = the video inscription + its list row (soltube.js).
   uploadVideo,
   quoteVideo,
-  // Re-encode a video File to a small H.264 mp4 (video_compress.js). Lazy, so
-  // the encoder library only loads when a user actually uploads a video.
+  videoBudget,
+  // Preset estimation, faststart inspection, lossless pass-through/remux, and
+  // WebCodecs transcode (video_compress.js). mediabunny itself loads lazily inside.
+  videoTool: async () => import("./video_compress.js?v=2"),
   videoPresets: async () => (await import("./video_compress.js?v=2")).VIDEO_PRESETS,
   compressVideo: async (file, preset, onProgress) => (await import("./video_compress.js?v=2")).compressVideo(file, preset, onProgress),
+  prepareVideo: async (file, preset, onProgress) => (await import("./video_compress.js?v=2")).prepareVideo(file, preset, onProgress),
   // The coin's ON-CHAIN uri. Always the canonical gateway (never a custom
   // localStorage override): the path segment IS the metadata inscription's tx
   // signature, so the link stays chain-recoverable even if this host dies.
