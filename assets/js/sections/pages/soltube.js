@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=13";
+    const templateUrl = "./html/sections/soltube.html?ver=14";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -68,6 +68,9 @@
       $("#stb_pick_btn").on("click", () => $("#stb_file").trigger("click"));
       $("#stb_file").on("change", onFile);
       $("#stb_price_go").on("click", toPrice);
+      // One title, two places to type it: by the video and on the price step.
+      $("#stb_name, #stb_title").on("input", function () { $("#stb_name, #stb_title").not(this).val(this.value); });
+      $("#stb_name").on("keydown", (e) => { if (e.key === "Enter") toPrice(); });
       $("#stb_start, #stb_retry").on("click", startUpload);
       $("#stb_resume_go").on("click", resume);
       $("#stb_resume_drop").on("click", discard);
@@ -387,12 +390,17 @@
           const context = canvas.getContext("2d");
           context.drawImage(probe, 0, 0);
           const image = await api.compressImage(context.getImageData(0, 0, canvas.width, canvas.height), { maxEdge: 320, quality: 60 });
-          picked = { file, name: file.name, dur: Math.round(probe.duration), height: probe.videoHeight, poster: await dataUrl(image.bytes, image.mime) };
+          picked = { file, name: file.name, title: file.name.replace(/\.[^.]+$/, "").slice(0, 100), dur: Math.round(probe.duration), height: probe.videoHeight, poster: await dataUrl(image.bytes, image.mime) };
           URL.revokeObjectURL(url);
           thumb($("#stb_pick_thumb").empty(), picked.poster);
           $("#stb_pick_name").text(picked.name);
           $("#stb_pick_dur").text(clock(picked.dur));
           $("#stb_pick_btn").text("CHOOSE ANOTHER");
+          // Asked for here, next to the video, where it is not skipped. Left
+          // empty with the file name as the hint: that name is the fallback.
+          $("#stb_name, #stb_title").val("").attr("placeholder", picked.title);
+          $("#stb_name_box").removeClass("hide");
+          $("#stb_name").trigger("focus");
           $("#stb_pick_note").text("mp4 or webm. nothing is sent and nothing is charged yet.");
           $("#stb_price_go").prop("disabled", false).text("SEE THE PRICE →");
         } catch (e) { console.error("[soltube] poster failed:", e); fail(); }
@@ -415,7 +423,7 @@
           const preset = (await api.videoPresets())[HEIGHT];
           const out = await api.compressVideo(picked.file, preset, (p) => $b.text("SHRINKING " + Math.round(p * 100) + "%"));
           picked.video = await dataUrl(out.bytes, out.mime);
-          picked.card = { title: picked.name.replace(/\.[^.]+$/, "").slice(0, 100), poster: picked.poster, dur: picked.dur, res: Math.min(preset.height, picked.height), size: out.bytes.length };
+          picked.card = { title: picked.title, poster: picked.poster, dur: picked.dur, res: Math.min(preset.height, picked.height), size: out.bytes.length };
         }
         $b.text("CONNECTING WALLET...");
         const keys = await signer();
@@ -424,7 +432,6 @@
         picked.budget = budget;
         $("#stb_price_file").text(picked.name + " · " + clock(picked.dur));
         $("#stb_price_size").text(megabytes(picked.card.size));
-        $("#stb_title").val(picked.card.title);
         $("#stb_cost").text(sol(budget.network + budget.fee));
         $("#stb_time").text(span(budget.seconds));
         $("#stb_r_chunks").text("x " + budget.chunks.toLocaleString());
@@ -543,6 +550,7 @@
         kept("readwrite", (store) => store.delete("current")).catch(() => {}).then(offerResume);
         $("#stb_pick_thumb").empty().append(playIcon); $("#stb_pick_name").text("no video chosen"); $("#stb_pick_dur").text("");
         $("#stb_pick_btn").text("CHOOSE A VIDEO"); $("#stb_price_go").prop("disabled", true);
+        $("#stb_name_box").addClass("hide");
         $("#stb_upload")[0].close();
         openWatch(result.sig, row, result.refunded);
         if (tab === "all") $("#stb_grid").prepend(card(row)); else loadVideos();
