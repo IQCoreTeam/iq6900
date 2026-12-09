@@ -363,8 +363,8 @@
     }
     // The key step is optional and sits behind this one line of the price step.
     function rpcNote() {
-      $("#stb_speed").text(api.hasOwnRpc() ? "uploading through your own RPC key." : "have your own RPC key?");
-      $("#stb_key_open").text(api.hasOwnRpc() ? "change it" : "use it");
+      $("#stb_speed").text(api.hasOwnRpc() ? "uploading through your own RPC key." : "want it faster?");
+      $("#stb_key_open").text(api.hasOwnRpc() ? "change it" : "use your own RPC key");
     }
 
     // Read the chosen file's length and frame size, and grab its poster frame.
