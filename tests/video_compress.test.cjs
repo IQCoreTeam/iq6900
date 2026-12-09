@@ -26,6 +26,7 @@ async function loadVideoCompress({ sourceAudioTracks = 1, supportedAudioCodecs =
   class BlobSource { constructor(file) { this.file = file; } }
   class BufferTarget { constructor() { this.buffer = new Uint8Array([1, 2, 3, 4]).buffer; } }
   class Mp4OutputFormat { constructor(opts) { this.opts = opts; } }
+  class WebMOutputFormat { constructor(opts) { this.opts = opts; } }
 
   const Conversion = {
     async init(opts) {
@@ -58,16 +59,26 @@ async function loadVideoCompress({ sourceAudioTracks = 1, supportedAudioCodecs =
   };
 
   const context = vm.createContext({ Uint8Array });
+  const exportsObj = { Input, Output, Conversion, BlobSource, BufferTarget, Mp4OutputFormat, WebMOutputFormat, ALL_FORMATS: [] };
+  const makeMediabunny = () => new vm.SyntheticModule(Object.keys(exportsObj), function () {
+    for (const [k, v] of Object.entries(exportsObj)) this.setExport(k, v);
+  }, { context });
   const mod = new vm.SourceTextModule(
     fs.readFileSync(path.resolve(__dirname, '../assets/js/codein/video_compress.js'), 'utf8'),
-    { context }
+    {
+      context,
+      importModuleDynamically: async (specifier) => {
+        assert.equal(specifier, 'mediabunny');
+        const synth = makeMediabunny();
+        await synth.link(() => { throw new Error('unexpected nested import'); });
+        await synth.evaluate();
+        return synth;
+      },
+    }
   );
-  const exportsObj = { Input, Output, Conversion, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS: [] };
   await mod.link((name) => {
     assert.equal(name, 'mediabunny');
-    return new vm.SyntheticModule(Object.keys(exportsObj), function () {
-      for (const [k, v] of Object.entries(exportsObj)) this.setExport(k, v);
-    }, { context });
+    return makeMediabunny();
   });
   await mod.evaluate();
   return { mod: mod.namespace, initCalls, getExecuted: () => executed };
