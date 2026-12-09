@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=12";
+    const templateUrl = "./html/sections/soltube.html?ver=13";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -65,8 +65,6 @@
       $("#stb_key_get").on("click", () => go("paste"));
       $("#stb_key_save").on("click", saveKey);
       $("#stb_key_drop").on("click", () => { api.setRpc(""); rpcNote(); go("price"); });
-      $("#stb_rpc_default").on("click", () => { api.setRpc(""); $("#stb_rpc")[0].close(); toPrice(); });
-      $("#stb_rpc_new").on("click", () => { $("#stb_rpc")[0].close(); go("paste"); });
       $("#stb_pick_btn").on("click", () => $("#stb_file").trigger("click"));
       $("#stb_file").on("change", onFile);
       $("#stb_price_go").on("click", toPrice);
@@ -365,7 +363,6 @@
       $("#stb_key").val("");
       rpcNote();
       go("price");
-      if (picked && !picked.budget) toPrice(); // came here from a refused key: pick up where it stopped
     }
     // The key step is optional and sits behind this one line of the price step.
     function rpcNote() {
@@ -412,6 +409,7 @@
     async function toPrice() {
       if (!picked) return;
       const $b = $("#stb_price_go").prop("disabled", true);
+      let retry = false;
       try {
         if (!picked.video) {
           const preset = (await api.videoPresets())[HEIGHT];
@@ -441,16 +439,17 @@
       } catch (e) {
         console.error("[soltube] price failed:", e);
         const why = String((e && e.message) || e);
-        // The price is read through the saved key, so a key that was revoked
-        // or locked to another address stops the upload here, where the key
-        // step is out of reach. Offer the two ways out instead of the raw error.
+        // The price is read through the saved key. One that was revoked or
+        // locked to another address is dropped and the default RPC carries
+        // on; the price step then offers the key again.
         if (api.hasOwnRpc() && /\b40[13]\b|forbidden|unauthori[sz]ed|failed to fetch/i.test(why)) {
-          $("#stb_rpc_why").text(why.split("\n")[0].slice(0, 160));
-          $("#stb_rpc")[0].showModal();
+          api.setRpc("");
+          retry = true;
         } else $("#stb_pick_note").text("could not prepare this video: " + why);
       } finally {
         $b.prop("disabled", false).text("SEE THE PRICE →");
       }
+      if (retry) toPrice();
     }
 
     function stage(name) {
