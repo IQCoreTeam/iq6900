@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=11";
+    const templateUrl = "./html/sections/soltube.html?ver=12";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -64,6 +64,9 @@
       $("#stb_upload").on("click", "[data-go]", function () { go($(this).data("go")); });
       $("#stb_key_get").on("click", () => go("paste"));
       $("#stb_key_save").on("click", saveKey);
+      $("#stb_key_drop").on("click", () => { api.setRpc(""); rpcNote(); go("price"); });
+      $("#stb_rpc_default").on("click", () => { api.setRpc(""); $("#stb_rpc")[0].close(); toPrice(); });
+      $("#stb_rpc_new").on("click", () => { $("#stb_rpc")[0].close(); go("paste"); });
       $("#stb_pick_btn").on("click", () => $("#stb_file").trigger("click"));
       $("#stb_file").on("change", onFile);
       $("#stb_price_go").on("click", toPrice);
@@ -347,6 +350,8 @@
 
     // ---- soltube_upload.exe ----
     function go(step) {
+      if (step === "price" && !(picked && picked.budget)) step = "pick"; // the key step can be reached before a price exists
+      $("#stb_key_drop").toggleClass("hide", !api.hasOwnRpc());
       $("#stb_upload section").each(function () { $(this).toggleClass("hide", $(this).data("step") !== step); });
     }
     function openUpload() {
@@ -360,6 +365,7 @@
       $("#stb_key").val("");
       rpcNote();
       go("price");
+      if (picked && !picked.budget) toPrice(); // came here from a refused key: pick up where it stopped
     }
     // The key step is optional and sits behind this one line of the price step.
     function rpcNote() {
@@ -434,7 +440,14 @@
         go("price");
       } catch (e) {
         console.error("[soltube] price failed:", e);
-        $("#stb_pick_note").text("could not prepare this video: " + String((e && e.message) || e));
+        const why = String((e && e.message) || e);
+        // The price is read through the saved key, so a key that was revoked
+        // or locked to another address stops the upload here, where the key
+        // step is out of reach. Offer the two ways out instead of the raw error.
+        if (api.hasOwnRpc() && /\b40[13]\b|forbidden|unauthori[sz]ed|failed to fetch/i.test(why)) {
+          $("#stb_rpc_why").text(why.split("\n")[0].slice(0, 160));
+          $("#stb_rpc")[0].showModal();
+        } else $("#stb_pick_note").text("could not prepare this video: " + why);
       } finally {
         $b.prop("disabled", false).text("SEE THE PRICE →");
       }

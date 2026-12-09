@@ -246,6 +246,7 @@
       <div class="foot">
         <a class="btn big" id="stb_key_get" href="https://dashboard.helius.dev/" target="_blank" rel="noopener noreferrer">GET MY FREE KEY &nearr;</a>
         <button class="btn ghost" type="button" data-go="paste">I ALREADY HAVE ONE &rarr;</button>
+        <button class="skip hide" id="stb_key_drop" type="button">remove my key and use the default RPC</button>
       </div>
     </div>
   </section>
@@ -406,6 +407,19 @@
     <div class="how">
       <a id="stb_p_how" target="_blank" rel="noopener noreferrer" aria-describedby="stb_p_tip">how to make a profile?</a>
       <div role="tooltip" id="stb_p_tip">open browser.iqlabs.dev/(your wallet). you can edit your profile there. click to go.</div>
+    </div>
+  </div>
+</dialog>
+
+<!-- the saved RPC key was refused: drop it or replace it -->
+<dialog id="stb_rpc" aria-label="RPC key refused">
+  <div class="wbar"><span>rpc.exe</span><button class="x" type="button" data-close aria-label="Close">x</button></div>
+  <div class="step tight">
+    <p class="lead">Your RPC key was refused.</p>
+    <p class="fine" id="stb_rpc_why"></p>
+    <div class="stack">
+      <button class="btn" id="stb_rpc_default" type="button">USE THE DEFAULT RPC</button>
+      <button class="btn ghost" id="stb_rpc_new" type="button">ENTER A NEW KEY</button>
     </div>
   </div>
 </dialog>
