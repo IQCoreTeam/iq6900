@@ -57,6 +57,7 @@ for (const [mime, tag] of [['image/png', 'img'], ['audio/wav', 'audio'], ['appli
 test('text inscriptions remain inert text', async (t) => {
   const body = '<script>window.injected=true</script>';
   const w = await viewer(t, { kind: 'text', body });
+  assert.equal(w.document.querySelector('#ci2_view_hanlock').classList.contains('hide'), true);
   assert.equal(w.document.querySelector('#ci2_view_body pre').textContent, body);
   assert.equal(w.document.querySelector('#ci2_view_body script'), null);
 });
@@ -123,7 +124,11 @@ async function lockedViewer(t, inner, extra) {
 
 test('a locked record shows its ciphertext and a password prompt, not its content', async (t) => {
   const { w, body } = await lockedViewer(t, { kind: 'text', body: 'top secret' });
-  assert.match(w.document.querySelector('#ci2_grid .th').textContent, /^\[ locked \]/);
+  assert.match(w.document.querySelector('#ci2_grid .th').textContent, /^\[ quantum lock \]/);
+  assert.equal(w.document.querySelector('#ci2_grid .tag').textContent, 'quantum lock');
+  const about = w.document.querySelector('#ci2_view_hanlock');
+  assert.equal(about.classList.contains('hide'), false);
+  assert.equal(about.getAttribute('href'), 'https://x.com/Im_zo_sol/status/1950904435699552631');
   assert.ok(w.document.querySelector('#ci2_view_body .vlock input'));
   assert.equal(w.document.querySelector('#ci2_view_body .vlock pre').textContent, body);
   assert.equal(w.document.querySelectorAll('#ci2_view_body .vlock button').length, 1);
@@ -137,7 +142,8 @@ test('the right password opens a locked record as its real kind', async (t) => {
   w.document.querySelectorAll('#ci2_view_body .vlock button')[0].click();
   await settle(() => w.document.querySelector('#ci2_view_body img'));
   assert.equal(w.document.querySelector('#ci2_view_body img').getAttribute('src'), image);
-  assert.match(w.document.querySelector('#ci2_view_meta').textContent, /locked · image$/);
+  assert.match(w.document.querySelector('#ci2_view_meta').textContent, /quantum lock · image$/);
+  assert.equal(w.document.querySelector('#ci2_view_hanlock').classList.contains('hide'), false);
 });
 
 test('a wrong password says so and reveals nothing', async (t) => {

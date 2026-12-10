@@ -9,7 +9,7 @@
   const CAP_KB = 256; // solana: mainnet-measured on the default free RPC (publicnode): 32-512KB all landed with 0 rpc errors; 256KB ~51s is the wait we accept, above it recommend own RPC / SDK
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=74";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=75";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let bigAck = false;    // hoodin: user accepted the many-signatures flow
@@ -39,6 +39,8 @@
     let lockOn = false;
     const LOCK_MIN = 10;
     const LOCKED_KINDS = ["text", "ascii", "image", "file"];
+    // The row kind on chain is "locked"; the page calls it a quantum lock.
+    const kindLabel = (kind) => (kind === "locked" ? "quantum lock" : String(kind || "text"));
     try {
       const origin = params.get("attachmentOrigin");
       const requestId = params.get("attachmentRequest") || "";
@@ -417,7 +419,7 @@
           const owner = String(obj.who || "");
           const who2 = owner ? owner.slice(0, 4) + "..." + owner.slice(-4) : "";
           const card = $('<div class="rec"><div class="th"></div><div class="m"><span class="tag"></span> <span class="ago"></span><div class="own"></div></div></div>');
-          card.find(".tag").text(String(obj.kind || "text"));
+          card.find(".tag").text(kindLabel(obj.kind));
           card.find(".ago").text(relTime(obj.__blockTime));
           card.find(".own").text(who2);
           renderThumb(card.find(".th"), obj);
@@ -522,7 +524,7 @@
     function renderThumb($th, obj) {
       const body = String(obj.body || "");
       $th.removeClass("txt art");
-      if (obj.kind === "locked") { $th.addClass("txt").text("[ locked ]\n" + body.slice(0, 90)); return; }
+      if (obj.kind === "locked") { $th.addClass("txt").text("[ quantum lock ]\n" + body.slice(0, 90)); return; }
       if (body.slice(0, 11) === "data:image/") { $th.html($("<img>").attr("src", body)); return; }
       if (body.slice(0, 11) === "data:audio/") {
         const meta = id3Of(obj.__txSignature || body.length + body.slice(-24), body);
@@ -565,7 +567,7 @@
       if (!obj) { try { obj = await window.iqCodein.readOne(sig); } catch (e) { /* handled below */ } }
       if (!obj) { $("#ci2_view_meta").text("could not load this post. set your own RPC and retry."); return; }
       const owner = String(obj.who || "");
-      $("#ci2_view_meta").text("sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + "  ·  owner: " + (owner ? owner.slice(0, 4) + "..." + owner.slice(-4) : "unknown") + "  ·  " + (obj.sealed ? "locked · " : "") + (obj.kind || "text"));
+      $("#ci2_view_meta").text("sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + "  ·  owner: " + (owner ? owner.slice(0, 4) + "..." + owner.slice(-4) : "unknown") + "  ·  " + (obj.sealed ? "quantum lock · " : "") + kindLabel(obj.kind));
       const body = String(obj.body || "");
       $("#ci2_view_file_notice").toggleClass("hide", obj.kind !== "file");
       const $b = $("#ci2_view_body");
@@ -606,6 +608,7 @@
       // 1 of 1 NFT (solana). Only the owner sees the hand-off; the launchpad
       // re-checks ownership on its side.
       const mine = !!who && owner === who;
+      $("#ci2_view_hanlock").toggleClass("hide", !(obj.kind === "locked" || obj.sealed));
       // Anyone can jump to the author's IQ browser profile (every inscription
       // that wallet owns). Only chains whose adapter exposes profileUrl show it;
       // browser.iqlabs.dev is Solana-only, so hood-in leaves this hidden.
