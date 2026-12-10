@@ -3,8 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=16";
-    const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
+    const templateUrl = "./html/sections/soltube.html?ver=17";
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
 
@@ -16,8 +15,10 @@
     let cursor = null;     // gateway cursor for the next page of all videos
     let loading = false;
     let feedGen = 0;       // a fresh load supersedes in-flight ones
-    let picked = null;     // { file, name, dur, poster } then { video, card } once shrunk
+    let picked = null;     // { file, name, title, dur, exactDur, height, poster, presets, presetId, ... } then { video, card, encodedPreset } once prepared
     let watching = null;   // row shown in watch.exe
+    let videoTool = null;  // cached video_compress.js module (lazy mediabunny)
+    let ultraCache = undefined; // cached detectUltraPreset() result (object or null)
     // The upload in flight, kept in this browser only, so a reload can pick it
     // up: { video, card, who, budget }. The shrunk video itself has to be kept
     // because encoding the same file again gives different bytes, and the SDK
@@ -58,6 +59,7 @@
       $("#stb_key_drop").on("click", () => { api.setRpc(""); rpcNote(); go("price"); });
       $("#stb_pick_btn").on("click", () => $("#stb_file").trigger("click"));
       $("#stb_file").on("change", onFile);
+      $("#stb_presets").on("click", ".preset", function () { selectPreset($(this).attr("data-preset")); });
       $("#stb_price_go").on("click", toPrice);
       // One title, two places to type it: by the video and on the price step.
       $("#stb_name, #stb_title").on("input", function () { $("#stb_name, #stb_title").not(this).val(this.value); });
@@ -365,36 +367,168 @@
       $("#stb_key_open").text(api.hasOwnRpc() ? "change it" : "use your own RPC key");
     }
 
-    // Read the chosen file's length and frame size, and grab its poster frame.
+    async function getVideoTool() {
+      if (!videoTool) videoTool = await api.videoTool();
+      return videoTool;
+    }
+    async function getUltraPreset(tool) {
+      if (ultraCache === undefined) ultraCache = await tool.detectUltraPreset();
+      return ultraCache;
+    }
+    // Pre-encode list-row byte size using the chosen poster and placeholder base58 sig/wallet.
+    function estimateRowBytes(item, preset, estRaw) {
+      const title = item.title || item.name.replace(/\.[^.]+$/, "").slice(0, 100);
+      const res = preset.id === "original" ? item.height : Math.min(preset.height || item.height, item.height);
+      const row = JSON.stringify({ src: "1".repeat(88), title, poster: item.poster, dur: item.dur, res, size: estRaw, who: "1".repeat(44) });
+      return new TextEncoder().encode(row).length;
+    }
+    function presetNoteText(item, opt) {
+      if (!opt) return "";
+      if (opt.id === "original") {
+        if (item.fastStart && item.fastStart.needsRemux) return "original keeps your encoded frames and moves the moov header to the start for streaming.";
+        if (item.autoOriginal) return "auto-selected original: your file is already smaller than 480p and uploads with zero re-encoding.";
+        return "original uploads your exact file with zero re-encoding.";
+      }
+      if (opt.id === "ultra") return opt.compatNote || "";
+      if (opt.id === "240p") return "240p saver: ~3x smaller and cheaper than 480p. universal h264 + aac mp4.";
+      if (opt.id === "360p") return "360p balanced: ~1.7x smaller than 480p. universal h264 + aac mp4.";
+      return "480p standard: higher detail, larger upload. universal h264 + aac mp4.";
+    }
+    function renderPresets(tool) {
+      if (!picked || !tool) return;
+      const $list = $("#stb_presets").empty();
+      const selected = picked.presets.find((p) => p.id === picked.presetId) || picked.presets[0];
+      const maxBytes = tool.MAX_MEDIA_BYTES;
+      picked.presets.forEach((opt) => {
+        const on = selected && opt.id === selected.id;
+        const estRaw = opt.enabled ? tool.estimatePresetBytes(opt, picked.exactDur, picked.file.size) : 0;
+        const over = opt.enabled && estRaw > maxBytes;
+        let stat;
+        if (!opt.enabled) {
+          stat = opt.disabledReason || "unavailable";
+        } else if (over) {
+          stat = (opt.id === "original" ? "" : "~") + megabytes(estRaw) + " · over 100 MiB";
+        } else {
+          const dataBytes = tool.dataUrlByteLength(estRaw, opt.mime || "video/mp4");
+          const budget = api.videoBudget(dataBytes, estimateRowBytes(picked, opt, estRaw), 0);
+          const pre = opt.id === "original" ? "" : "~";
+          stat = pre + megabytes(estRaw) + " · " + pre + budget.chunks.toLocaleString() + " ch · " + pre + sol(budget.network + budget.fee);
+        }
+        const $btn = $("<button type='button' class='preset' role='radio'>")
+          .attr("data-preset", opt.id)
+          .attr("aria-checked", on ? "true" : "false")
+          .prop("disabled", !opt.enabled)
+          .toggleClass("on", Boolean(on))
+          .toggleClass("over", Boolean(over))
+          .append($("<span class='pl'>")
+            .append($("<span class='pname'>").text((on ? "[*] " : "[ ] ") + opt.label))
+            .append($("<span class='ptag'>").text(opt.tag)))
+          .append($("<span class='pstat'>").text(stat));
+        $list.append($btn);
+      });
+      $("#stb_presets_box").removeClass("hide");
+      const note = presetNoteText(picked, selected);
+      $("#stb_preset_note").toggleClass("warn", Boolean(selected && selected.id === "ultra")).text(note);
+
+      const selectedBytes = selected && selected.enabled ? tool.estimatePresetBytes(selected, picked.exactDur, picked.file.size) : 0;
+      const blocked = !selected || !selected.enabled || selectedBytes > maxBytes;
+      $("#stb_price_go").prop("disabled", blocked).text("SEE THE PRICE →");
+      if (selected && selected.enabled && selectedBytes > maxBytes) {
+        $("#stb_pick_note").addClass("warn").text("estimated size (" + megabytes(selectedBytes) + ") exceeds the 100 MiB gateway limit. pick a smaller preset (240p or ultra).");
+      } else {
+        $("#stb_pick_note").removeClass("warn").text("mp4 or webm. nothing is sent and nothing is charged yet.");
+      }
+    }
+    function selectPreset(id) {
+      if (!picked || !videoTool) return;
+      const opt = picked.presets.find((p) => p.id === id);
+      if (!opt || !opt.enabled) return;
+      if (picked.presetId !== id) {
+        picked.presetId = id;
+        // Drop any cached prepare/quote output when the user switches preset.
+        if (picked.encodedPreset !== id) {
+          picked.video = null;
+          picked.card = null;
+          picked.budget = null;
+          picked.encodedPreset = null;
+          picked.prepNote = null;
+        }
+      }
+      renderPresets(videoTool);
+    }
+
+    // Read the chosen file's length and frame size, inspect faststart, and grab its poster frame.
     function onFile() {
       const file = this.files && this.files[0];
       this.value = "";
       if (!file) return;
       const probe = document.createElement("video"), url = URL.createObjectURL(file);
       probe.muted = true; probe.preload = "auto"; probe.src = url;
-      const fail = () => { URL.revokeObjectURL(url); $("#stb_pick_note").text("this file could not be read as a video. choose an mp4 or webm."); };
+      const fail = () => { URL.revokeObjectURL(url); $("#stb_pick_note").addClass("warn").text("this file could not be read as a video. choose an mp4 or webm."); };
       probe.onerror = fail;
-      probe.onloadedmetadata = () => { probe.currentTime = Math.min(1, probe.duration / 2); };
+      probe.onloadedmetadata = () => {
+        probe.currentTime = Number.isFinite(probe.duration) && probe.duration > 0 ? Math.min(1, probe.duration / 2) : 0.01;
+      };
       probe.onseeked = async () => {
         try {
           const canvas = document.createElement("canvas");
           canvas.width = probe.videoWidth; canvas.height = probe.videoHeight;
           const context = canvas.getContext("2d");
           context.drawImage(probe, 0, 0);
-          const image = await api.compressImage(context.getImageData(0, 0, canvas.width, canvas.height), { maxEdge: 320, quality: 60 });
-          picked = { file, name: file.name, title: file.name.replace(/\.[^.]+$/, "").slice(0, 100), dur: Math.round(probe.duration), height: probe.videoHeight, poster: await dataUrl(image.bytes, image.mime) };
+          const [image, tool] = await Promise.all([
+            api.compressImage(context.getImageData(0, 0, canvas.width, canvas.height), { maxEdge: 320, quality: 60 }),
+            getVideoTool(),
+          ]);
+          const [poster, sourceMime, ultra] = await Promise.all([
+            dataUrl(image.bytes, image.mime),
+            tool.detectVideoMime(file),
+            getUltraPreset(tool),
+          ]);
+          const fastStart = sourceMime === "video/mp4" ? await tool.inspectMp4FastStart(file) : null;
+          const exactDur = Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : 0;
+          const dur = Math.round(exactDur);
+          const originalEligible = Boolean(sourceMime) && file.size > 0 && file.size <= tool.MAX_MEDIA_BYTES;
+          const origTag = !sourceMime ? "mp4/webm only"
+            : file.size > tool.MAX_MEDIA_BYTES ? "over 100 MiB limit"
+            : sourceMime === "video/webm" ? "keep webm · no re-encode"
+            : fastStart && fastStart.needsRemux ? "keep file · faststart remux"
+            : "keep file · no re-encode";
+          const presets = [
+            {
+              id: "original",
+              label: "ORIGINAL",
+              tag: origTag,
+              mime: sourceMime || "video/mp4",
+              height: probe.videoHeight,
+              enabled: originalEligible,
+              disabledReason: !sourceMime ? "mp4/webm only" : file.size > tool.MAX_MEDIA_BYTES ? "over 100 MiB limit" : null,
+            },
+            { ...tool.VIDEO_PRESETS["240p"], label: "240P", enabled: true },
+            { ...tool.VIDEO_PRESETS["360p"], label: "360P", enabled: true },
+            { ...tool.VIDEO_PRESETS["480p"], label: "480P", enabled: true },
+            ultra
+              ? { ...ultra, label: "ULTRA", enabled: true }
+              : { id: "ultra", label: "ULTRA", tag: "av1/vp9 + opus", enabled: false, disabledReason: "unsupported in browser" },
+          ];
+          const defaultId = tool.chooseDefaultPreset({ fileSize: file.size, durationSeconds: exactDur, originalEligible, presets: tool.VIDEO_PRESETS });
+          picked = {
+            file, name: file.name, title: file.name.replace(/\.[^.]+$/, "").slice(0, 100),
+            dur, exactDur, height: probe.videoHeight, poster,
+            sourceMime, fastStart, originalEligible, presets,
+            presetId: defaultId, autoOriginal: defaultId === "original",
+            encodedPreset: null, video: null, card: null, budget: null, prepNote: null,
+          };
           URL.revokeObjectURL(url);
           thumb($("#stb_pick_thumb").empty(), picked.poster);
           $("#stb_pick_name").text(picked.name);
-          $("#stb_pick_dur").text(clock(picked.dur));
+          $("#stb_pick_dur").text(clock(picked.dur) + " · " + picked.height + "p · " + megabytes(file.size));
           $("#stb_pick_btn").text("CHOOSE ANOTHER");
           // Asked for here, next to the video, where it is not skipped. Left
           // empty with the file name as the hint: that name is the fallback.
           $("#stb_name, #stb_title").val("").attr("placeholder", picked.title);
           $("#stb_name_box").removeClass("hide");
+          renderPresets(tool);
           $("#stb_name").trigger("focus");
-          $("#stb_pick_note").text("mp4 or webm. nothing is sent and nothing is charged yet.");
-          $("#stb_price_go").prop("disabled", false).text("SEE THE PRICE →");
         } catch (e) { console.error("[soltube] poster failed:", e); fail(); }
       };
     }
@@ -405,25 +539,41 @@
       reader.readAsDataURL(new Blob([bytes], { type: mime }));
     });
 
-    // Shrink the video, then quote this wallet's exact price for it.
+    // Prepare the video using the chosen preset, then quote this wallet's exact price for it.
     async function toPrice() {
       if (!picked) return;
+      const tool = await getVideoTool();
+      const opt = picked.presets.find((p) => p.id === picked.presetId);
+      if (!opt || !opt.enabled) return;
+      const estBytes = tool.estimatePresetBytes(opt, picked.exactDur, picked.file.size);
+      if (estBytes > tool.MAX_MEDIA_BYTES) {
+        $("#stb_pick_note").addClass("warn").text("estimated size (" + megabytes(estBytes) + ") exceeds the 100 MiB gateway limit. pick a smaller preset (240p or ultra).");
+        return;
+      }
       const $b = $("#stb_price_go").prop("disabled", true);
       let retry = false;
       try {
-        if (!picked.video) {
-          const preset = (await api.videoPresets())[HEIGHT];
-          const out = await api.compressVideo(picked.file, preset, (p) => $b.text("SHRINKING " + Math.round(p * 100) + "%"));
+        if (!picked.video || picked.encodedPreset !== opt.id) {
+          const verb = opt.id === "original" ? "REMUXING " : "SHRINKING ";
+          if (opt.id === "original") $b.text("PREPARING...");
+          const out = await api.prepareVideo(picked.file, opt, (p) => $b.text(verb + Math.round(p * 100) + "%"));
+          if (out.bytes.length > tool.MAX_MEDIA_BYTES) {
+            throw new Error("video exceeds the 100 MiB gateway limit. pick a smaller preset (240p or ultra).");
+          }
           picked.video = await dataUrl(out.bytes, out.mime);
-          picked.card = { title: picked.title, poster: picked.poster, dur: picked.dur, res: Math.min(preset.height, picked.height), size: out.bytes.length };
+          picked.encodedPreset = opt.id;
+          picked.prepNote = out.note || null;
+          const res = opt.id === "original" ? picked.height : Math.min(opt.height, picked.height);
+          picked.card = { title: picked.title, poster: picked.poster, dur: picked.dur, res, size: out.bytes.length };
         }
         $b.text("CONNECTING WALLET...");
         const keys = await signer();
         if (!keys) return;
         const budget = await api.quoteVideo({ connection: api.connect(), wallet: keys.wallet, burner: keys.burner, video: picked.video, card: picked.card });
         picked.budget = budget;
-        $("#stb_price_file").text(picked.name + " · " + clock(picked.dur));
+        $("#stb_price_file").text(picked.name + " · " + clock(picked.dur) + " · " + opt.id);
         $("#stb_price_size").text(megabytes(picked.card.size));
+        $("#stb_price_note").toggleClass("hide", !picked.prepNote).text(picked.prepNote || "");
         $("#stb_cost").text(sol(budget.network + budget.fee));
         $("#stb_time").text(span(budget.seconds));
         $("#stb_r_chunks").text("x " + budget.chunks.toLocaleString());
@@ -444,9 +594,11 @@
         if (api.hasOwnRpc() && /\b40[13]\b|forbidden|unauthori[sz]ed|failed to fetch/i.test(why)) {
           api.setRpc("");
           retry = true;
-        } else $("#stb_pick_note").text("could not prepare this video: " + why);
+        } else $("#stb_pick_note").addClass("warn").text("could not prepare this video: " + why);
       } finally {
-        $b.prop("disabled", false).text("SEE THE PRICE →");
+        const current = picked && picked.presets && picked.presets.find((p) => p.id === picked.presetId);
+        const over = Boolean(current && current.enabled && tool.estimatePresetBytes(current, picked.exactDur, picked.file.size) > tool.MAX_MEDIA_BYTES);
+        $b.prop("disabled", !current || !current.enabled || over).text("SEE THE PRICE →");
       }
       if (retry) toPrice();
     }
@@ -541,6 +693,8 @@
         picked = null;
         kept("readwrite", (store) => store.delete("current")).catch(() => {}).then(offerResume);
         $("#stb_pick_thumb").empty().append(playIcon); $("#stb_pick_name").text("no video chosen"); $("#stb_pick_dur").text("");
+        $("#stb_presets_box").addClass("hide"); $("#stb_presets").empty(); $("#stb_preset_note").text("").removeClass("warn");
+        $("#stb_pick_note").removeClass("warn").text("mp4 or webm. nothing is sent and nothing is charged yet.");
         $("#stb_pick_btn").text("CHOOSE A VIDEO"); $("#stb_price_go").prop("disabled", true);
         $("#stb_name_box").addClass("hide");
         $("#stb_upload")[0].close();

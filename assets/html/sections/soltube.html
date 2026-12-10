@@ -84,6 +84,21 @@
 #stb .step h1{margin:0;font:400 26px/1.35 'Zen Dots',monospace;letter-spacing:.03em}
 #stb .step .lead{margin:0;font-size:13px;line-height:1.8;color:var(--soft)}
 #stb .step .fine{margin:-6px 0 0;font-size:11px;line-height:1.7;color:var(--mute)}
+#stb .step .fine.warn{color:var(--amber)}
+#stb .presets{border:1px solid rgba(232,228,214,.4);border-radius:5px;overflow:hidden;display:flex;flex-direction:column}
+#stb .preset{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;width:100%;padding:8px 12px;border:0;border-bottom:1px dotted rgba(232,228,214,.25);background:none;color:var(--soft);font-size:11px;line-height:1.45;text-align:left}
+#stb .preset:last-child{border-bottom:0}
+#stb .preset:hover:not(:disabled){background:rgba(232,228,214,.06);color:#fff}
+#stb .preset.on{background:rgba(43,213,45,.08);color:#fff}
+#stb .preset.on .pname,#stb .preset.on .pstat{color:var(--hi)}
+#stb .preset.over .pstat{color:var(--amber)}
+#stb .preset:disabled{opacity:.45;cursor:default}
+#stb .preset .pl{display:flex;align-items:baseline;gap:8px;min-width:0}
+#stb .preset .pname{font-weight:700;letter-spacing:.06em;color:var(--fg);white-space:pre}
+#stb .preset .ptag{font-size:10px;color:var(--mute)}
+#stb .preset .pstat{font-size:10.5px;color:var(--soft);margin-left:auto;white-space:nowrap}
+#stb #stb_preset_note{margin-top:8px}
+#stb #stb_preset_note.warn{color:var(--amber)}
 #stb .safe{border:1px solid var(--hi);border-radius:5px;padding:14px 16px;background:rgba(43,213,45,.06);font-size:12.5px;line-height:1.8}
 #stb .safe p{margin:0;color:var(--hi);letter-spacing:.08em}
 #stb .safe p + p{margin-top:6px;color:var(--soft);letter-spacing:0}
@@ -284,6 +299,11 @@
         <label class="lab" for="stb_name">NAME YOUR VIDEO</label>
         <input id="stb_name" class="field" type="text" maxlength="100" autocomplete="off" spellcheck="false">
       </div>
+      <div id="stb_presets_box" class="hide">
+        <div class="lab">QUALITY / SIZE (ESTIMATED BEFORE ENCODING)</div>
+        <div class="presets" id="stb_presets" role="radiogroup" aria-label="Video quality preset"></div>
+        <p class="note dim" id="stb_preset_note"></p>
+      </div>
       <p class="fine" id="stb_pick_note">mp4 or webm. nothing is sent and nothing is charged yet.</p>
       <div class="foot">
         <button class="btn big" id="stb_price_go" type="button" disabled>SEE THE PRICE &rarr;</button>
@@ -301,6 +321,7 @@
         <span>03 UPLOAD</span>
       </div>
       <p class="fileline"><span id="stb_price_file"></span> · <b id="stb_price_size"></b></p>
+      <p class="note dim hide" id="stb_price_note"></p>
       <div>
         <label class="lab" for="stb_title">TITLE</label>
         <input id="stb_title" class="field small" type="text" maxlength="100">
