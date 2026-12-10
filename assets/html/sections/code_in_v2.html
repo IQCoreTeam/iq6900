@@ -52,7 +52,7 @@
 #ci2 .prog i{position:absolute;inset:0;width:0;background:repeating-linear-gradient(90deg,var(--fg90) 0 6px,transparent 6px 9px);transition:width .4s}
 #ci2 .prog span{position:absolute;inset:0;text-align:center;line-height:26px;font-size:11px;font-weight:700;color:var(--fg);text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000}
 #ci2 .btn:disabled{opacity:.4;cursor:not-allowed}
-#ci2 .rpcbox input{flex:1;box-sizing:border-box;background:rgba(0,0,0,.35);color:var(--fg);border:1px solid var(--fg50);border-radius:4px;font:500 11px 'Kode Mono',monospace;padding:8px 10px}
+#ci2 .rpcbox input,#ci2 .lock input,#ci2 .vlock input{flex:1;min-width:0;box-sizing:border-box;background:rgba(0,0,0,.35);color:var(--fg);border:1px solid var(--fg50);border-radius:4px;font:500 11px 'Kode Mono',monospace;padding:8px 10px}
 /* a hidden meter row: .meter div sets display:flex at higher specificity than
    .hide, so name the div explicitly to actually hide it (e.g. dev buy on hood) */
 #ci2 .meter div.hide{display:none}
@@ -104,6 +104,15 @@
 #ci2 #ci2_view_body .vtrack .t1{color:var(--hi);font:500 13px/1.4 'Kode Mono',monospace}
 #ci2 #ci2_view_body .vtrack .t2{opacity:.6;font:500 11px/1.4 'Kode Mono',monospace;margin-top:2px}
 #ci2 #ci2_view_body .vpre{margin:0;border:1px solid var(--fg35);border-radius:5px;padding:16px;min-height:90px;color:var(--hi);white-space:pre;overflow:auto;background:rgba(0,0,0,.3);font:500 12px/1.5 'Kode Mono',monospace}
+#ci2 .lock{margin-top:12px;font:500 11px 'Kode Mono',monospace}
+#ci2 #ci2_lock_toggle{cursor:pointer;text-decoration:underline;opacity:.75}
+#ci2 #ci2_lock_toggle.on{opacity:1;color:var(--hi)}
+#ci2 .lock .row,#ci2 .vlock .row{display:flex;gap:8px;margin-top:10px}
+#ci2 .lock p{margin:8px 2px 0;opacity:.6;line-height:1.5}
+#ci2 .lock p.warn,#ci2 .lock p.bad{color:#e0a84e;opacity:1}
+#ci2 .vlock{border:1px solid var(--fg35);border-radius:5px;padding:16px;background:rgba(0,0,0,.3);font:500 11px 'Kode Mono',monospace}
+#ci2 .vlock .status{margin:10px 0 0;min-height:1.2em}
+#ci2 #ci2_view_body .vlock .vpre{margin-top:12px;white-space:pre-wrap;word-break:break-all;max-height:260px}
 #ci2 .vbtn{border:1px solid var(--fg50);border-radius:4px;padding:6px 12px;cursor:pointer;transition:all .3s;white-space:nowrap}
 #ci2 .vbtn:hover{border-color:var(--fg);background:var(--fg10)}
 #ci2 a.vbtn,#ci2 a.btn{text-decoration:none}
@@ -231,6 +240,16 @@
           </div>
           <p id="ci2_firstnote" class="muted" style="margin:6px 2px 0;opacity:.5">Includes fresh-account rent and a safety buffer. Funding adjusts for existing accounts; unused SOL is returned after completion.</p>
           <p id="ci2_overcap" class="muted hide" style="color:#e0a84e;margin-top:8px;cursor:pointer">over the 256KB public-RPC cap. <span style="color:var(--hi)">easiest fix: shrink the image (convert to WebP)</span> - <u>click here for how</u>, or add your own RPC / use the SDK.</p>
+          <div id="ci2_lock" class="lock">
+            <span id="ci2_lock_toggle">need quantum encryption?</span>
+            <div id="ci2_lock_panel" class="hide">
+              <div class="row"><input id="ci2_lock_pw" type="text" autocomplete="off" spellcheck="false" placeholder="password"><button id="ci2_lock_new" class="btn ghost" type="button">NEW</button></div>
+              <p id="ci2_lock_state" class="muted"></p>
+              <p class="muted">Remember this password. It is not saved anywhere and cannot be recovered. Anyone who has it can read the inscription.</p>
+              <p class="muted">You can type your own, but a word or phrase people could guess can be found by a dictionary attack. The random one is recommended.</p>
+              <p class="muted warn">This encryption (hanLock) is new and has not stood the test of time. Do not use it for seed phrases, private keys, or anything you cannot afford to leak. What you inscribe stays on chain forever.</p>
+            </div>
+          </div>
           <button id="ci2_go" class="btn" style="width:100%;margin-top:14px">FUND + INSCRIBE / 1 SIGNATURE</button>
           <p class="muted" style="margin-top:10px">burner is derived from one signature, reused, and swept back when done. <span id="ci2_rpc_link" style="text-decoration:underline;cursor:pointer">connection: shared RPC</span></p>
         </div>

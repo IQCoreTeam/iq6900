@@ -23,7 +23,8 @@
         "@iqlabs-official/solana-sdk": "https://cdn.jsdelivr.net/npm/@iqlabs-official/solana-sdk@0.3.11/+esm",
         "@jsquash/webp": "https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/+esm",
         "@jsquash/resize": "https://cdn.jsdelivr.net/npm/@jsquash/resize@2.1.1/+esm",
-        "mediabunny": "https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/+esm"
+        "mediabunny": "https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/+esm",
+        "hanlock": "https://cdn.jsdelivr.net/npm/hanlock@1.1.1/+esm"
       }
     }
     </script>
@@ -40,13 +41,19 @@
     </script>
 
 
+    <!-- hanLock: password encryption with Hangul output, used by the Code In / Hood In lock. -->
+    <script type="module">
+        import * as hanlock from "hanlock";
+        window.hanlock = hanlock;
+    </script>
+
     <script src="https://bundle.run/buffer@6.0.3"></script>
     <!-- web3.js v1 (SystemProgram, bigint layouts) references a bare global Buffer; expose the polyfill as one. -->
     <script>window.Buffer = window.Buffer || (window.buffer && window.buffer.Buffer);</script>
 
     <!--My js-->
     <script type="module" src="js/codein/browser.js?ver=43"></script>
-    <script type="text/javascript" src="js/sections/pages/code_in_v2.js?ver=110"></script>
+    <script type="text/javascript" src="js/sections/pages/code_in_v2.js?ver=111"></script>
     <script type="text/javascript" src="js/sections/pages/soltube.js?ver=15"></script>
     <script type="text/javascript" src="js/sections/pages/code_in_hub_page.js?ver=20250211"></script>
     <script type="text/javascript" src="js/sections/pages/main_page.js?ver=20261209"></script>

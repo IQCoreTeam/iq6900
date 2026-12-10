@@ -9,7 +9,7 @@
   const CAP_KB = 256; // solana: mainnet-measured on the default free RPC (publicnode): 32-512KB all landed with 0 rpc errors; 256KB ~51s is the wait we accept, above it recommend own RPC / SDK
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=72";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=73";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let bigAck = false;    // hoodin: user accepted the many-signatures flow
@@ -34,6 +34,11 @@
     // signature crosses this boundary; wallet and burner material stay here.
     const params = new URLSearchParams(window.location.search);
     let attachment = null;
+    // Quantum encryption (hanLock): when on, the row is written as kind "locked"
+    // with the ciphertext of the real {kind, body} as its body.
+    let lockOn = false;
+    const LOCK_MIN = 10;
+    const LOCKED_KINDS = ["text", "ascii", "image", "file"];
     try {
       const origin = params.get("attachmentOrigin");
       const requestId = params.get("attachmentRequest") || "";
@@ -110,7 +115,7 @@
         if (chains().evm) { window.iqCodein = chains().evm; cb(); return; }
         // import() in a classic script resolves against THIS script's URL, so
         // anchor the specifier to the document instead.
-        import(new URL("js/codein/evm.js?v=18", document.baseURI).href)
+        import(new URL("js/codein/evm.js?v=19", document.baseURI).href)
           .then(() => { window.iqCodein = chains().evm; cb(); })
           .catch((e) => { console.error("[hood-in] adapter load failed:", e); $("#ci2_empty").text("could not load the robinhood module. refresh to retry."); });
         return;
@@ -176,6 +181,9 @@
       $("#ci2_cap_close").on("click", () => $("#ci2_cap_modal").addClass("hide"));
       $("#ci2_cap_pick_rpc").on("click", () => openCap("rpc"));
       $("#ci2_cap_pick_sdk").on("click", () => openCap("sdk"));
+      $("#ci2_lock_toggle").on("click", toggleLock);
+      $("#ci2_lock_new").on("click", () => { $("#ci2_lock_pw").val(window.hanlock.generatePassword(20)); refreshCost(); });
+      $("#ci2_lock_pw").on("input", refreshCost);
       $("#ci2_go").on("click", doInscribe);
       $("#ci2_retry").on("click", doInscribe);
       $("#ci2_close").on("click", closeModal);
@@ -513,6 +521,7 @@
     function renderThumb($th, obj) {
       const body = String(obj.body || "");
       $th.removeClass("txt art");
+      if (obj.kind === "locked") { $th.addClass("txt").text("[ locked ]\n" + body.slice(0, 90)); return; }
       if (body.slice(0, 11) === "data:image/") { $th.html($("<img>").attr("src", body)); return; }
       if (body.slice(0, 11) === "data:audio/") {
         const meta = id3Of(obj.__txSignature || body.length + body.slice(-24), body);
@@ -555,11 +564,12 @@
       if (!obj) { try { obj = await window.iqCodein.readOne(sig); } catch (e) { /* handled below */ } }
       if (!obj) { $("#ci2_view_meta").text("could not load this post. set your own RPC and retry."); return; }
       const owner = String(obj.who || "");
-      $("#ci2_view_meta").text("sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + "  ·  owner: " + (owner ? owner.slice(0, 4) + "..." + owner.slice(-4) : "unknown") + "  ·  " + (obj.kind || "text"));
+      $("#ci2_view_meta").text("sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + "  ·  owner: " + (owner ? owner.slice(0, 4) + "..." + owner.slice(-4) : "unknown") + "  ·  " + (obj.sealed ? "locked · " : "") + (obj.kind || "text"));
       const body = String(obj.body || "");
       $("#ci2_view_file_notice").toggleClass("hide", obj.kind !== "file");
       const $b = $("#ci2_view_body");
-      if (body.slice(0, 11) === "data:image/") $b.html($("<img>").attr("src", body).css({ borderRadius: "5px" }));
+      if (obj.kind === "locked") $b.html(lockForm(sig, obj));
+      else if (body.slice(0, 11) === "data:image/") $b.html($("<img>").attr("src", body).css({ borderRadius: "5px" }));
       else if (body.slice(0, 11) === "data:audio/") {
         const meta = id3Of(sig, body) || {};
         const $w = $("<div>").addClass("vtrack");
@@ -594,7 +604,9 @@
       // Launching moved to inscribe.codes: a coin from this inscription, or a
       // 1 of 1 NFT (solana). Only the owner sees the hand-off; the launchpad
       // re-checks ownership on its side.
-      const mine = !!who && owner === who;
+      // A locked record is ciphertext on chain (obj.sealed marks one opened
+      // here), so a coin or NFT made from it would carry the ciphertext.
+      const mine = !!who && owner === who && obj.kind !== "locked" && !obj.sealed;
       // Anyone can jump to the author's IQ browser profile (every inscription
       // that wallet owns). Only chains whose adapter exposes profileUrl show it;
       // browser.iqlabs.dev is Solana-only, so hood-in leaves this hidden.
@@ -602,6 +614,30 @@
       $("#ci2_view_profile").toggleClass("hide", !profileUrl).attr("href", profileUrl || "#");
       $("#ci2_view_token").toggleClass("hide", !(mine && launchable(obj.kind, body))).attr("href", LAUNCH_SITE + "?view=token");
       $("#ci2_view_nft").toggleClass("hide", !(mine && !isEvm())).attr("href", LAUNCH_SITE + "?view=nft&single=" + encodeURIComponent(sig));
+    }
+
+    // Password prompt for a locked record. A correct password re-opens the
+    // viewer on the decrypted {kind, body}; "I DON'T KNOW" shows the ciphertext.
+    function lockForm(sig, obj) {
+      const body = String(obj.body || "");
+      const $pw = $("<input>").attr({ type: "text", autocomplete: "off", spellcheck: "false", placeholder: "password" });
+      const $status = $("<p>").addClass("muted status");
+      const $raw = $("<pre>").addClass("vpre hide").text(body);
+      const unlock = async () => {
+        $status.text("unlocking...");
+        let inner = null;
+        try { inner = JSON.parse(await window.hanlock.decrypt(body, $pw.val() || "")); } catch (e) { /* wrong password */ }
+        if (currentSig !== sig) return;
+        if (!inner || !LOCKED_KINDS.includes(inner.kind) || typeof inner.body !== "string") { $status.text("wrong password."); return; }
+        openPost(sig, { ...obj, kind: inner.kind, body: inner.body, sealed: true });
+      };
+      $pw.on("keydown", (e) => { if (e.key === "Enter") unlock(); });
+      return $("<div>").addClass("vlock")
+        .append($("<div>").addClass("muted").text("// locked with hanLock. enter the password to open it."))
+        .append($("<div>").addClass("row").append($pw)
+          .append($("<button>").addClass("btn").attr("type", "button").text("UNLOCK").on("click", unlock))
+          .append($("<button>").addClass("btn ghost").attr("type", "button").text("I DON'T KNOW").on("click", () => $raw.removeClass("hide"))))
+        .append($status).append($raw);
     }
 
     // Share the site's direct record link; opening it loads the board + viewer.
@@ -739,9 +775,27 @@
       return bytes / 1024 > CAP_KB && !window.iqCodein.hasOwnRpc();
     }
 
+    const utf8Bytes = (text) => new TextEncoder().encode(text).length;
+
+    function toggleLock() {
+      lockOn = !lockOn;
+      if (lockOn && !$("#ci2_lock_pw").val()) $("#ci2_lock_pw").val(window.hanlock.generatePassword(20));
+      $("#ci2_lock_toggle").toggleClass("on", lockOn).text(lockOn ? "quantum encryption: on (click to turn off)" : "need quantum encryption?");
+      $("#ci2_lock_panel").toggleClass("hide", !lockOn);
+      refreshCost();
+    }
+
     function refreshCost() {
       const pay = currentPayload();
-      const bytes = new TextEncoder().encode(JSON.stringify({ kind: pay.kind, body: pay.body, who: who || "" })).length;
+      const password = $("#ci2_lock_pw").val() || "";
+      const lockShort = lockOn && [...password].length < LOCK_MIN;
+      // a locked row is the ciphertext of {kind, body}: 3 bytes per Hangul character
+      const bytes = lockOn
+        ? utf8Bytes(JSON.stringify({ kind: "locked", body: "", who: who || "" })) + 3 * window.hanlock.encryptedLength(utf8Bytes(JSON.stringify(pay)))
+        : utf8Bytes(JSON.stringify({ kind: pay.kind, body: pay.body, who: who || "" }));
+      $("#ci2_lock_state").toggleClass("bad", lockShort).text(!lockOn ? "" : lockShort
+        ? "at least " + LOCK_MIN + " characters."
+        : (password.match(/[가-힣]/g) || []).length + " Korean characters of " + [...password].length + ". encrypted size is about 1.8x.");
       const est = window.iqCodein.estimateCost(bytes);
       $("#ci2_size").text((bytes / 1024).toFixed(1) + " KB");
       $("#ci2_chunks").text(isEvm() ? "x " + est.sigs : "x " + est.chunks);
@@ -750,8 +804,8 @@
       $("#ci2_overcap").toggleClass("hide", !overCap);
       // Over cap the button stays clickable but becomes the CTA into the cap
       // modal (doInscribe routes it there); disable only when there's nothing to write.
-      $("#ci2_go").prop("disabled", !pay.body)
-        .text(overCap
+      $("#ci2_go").prop("disabled", !pay.body || lockShort)
+        .text(lockShort ? "PASSWORD NEEDS " + LOCK_MIN + "+ CHARACTERS" : overCap
           ? (isEvm() ? "OVER " + window.iqCodein.meta.maxSigs + " SIGNATURES - SHRINK IT, SDK OR CONTINUE" : "OVER 256KB - SHRINK THE IMAGE, RPC OR SDK")
           : (isEvm() ? "INSCRIBE / " + est.sigs + " SIGNATURES" : "FUND + INSCRIBE / 1 SIGNATURE"));
     }
@@ -792,6 +846,7 @@
       $("#ci2_modal").removeClass("hide");
       $("#ci2_compose").removeClass("hide"); $("#ci2_progress").addClass("hide"); $("#ci2_done").addClass("hide");
       $("#ci2_win").text(isEvm() ? "hood_in.exe" : "code_in.exe");
+      $("#ci2_lock").toggleClass("hide", !!attachment); // a post attachment must stay viewable in the posting app
       refreshCost();
     }
     function closeModal() { $("#ci2_modal").addClass("hide"); }
@@ -809,15 +864,23 @@
       if (!pendingInscription?.result && !checkAttachmentNetwork()) return;
       if (!who && !pendingInscription?.result) { await connect(); if (!who) return; }
       if (!pendingInscription?.result && !checkAttachmentNetwork()) return;
-      const inscription = pendingInscription || { pay: currentPayload(), author: who, chain, adapter: window.iqCodein };
-      const { pay, author, adapter } = inscription;
-      if (!pay.body) return;
-      const inscriptionChain = inscription.chain;
-      if (attachment && !/^data:(image\/(png|jpeg|gif|webp|avif)|audio\/(mpeg|mp3|wav|x-wav|ogg|mp4|aac|flac)|video\/(mp4|webm|ogg))(?:;name=(?:[A-Za-z0-9_.!~*'()-]|%[0-9a-f]{2})*)?;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/i.test(pay.body)) {
+      const raw = pendingInscription ? pendingInscription.pay : currentPayload();
+      if (!raw.body) return;
+      if (!pendingInscription && attachment && !/^data:(image\/(png|jpeg|gif|webp|avif)|audio\/(mpeg|mp3|wav|x-wav|ogg|mp4|aac|flac)|video\/(mp4|webm|ogg))(?:;name=(?:[A-Za-z0-9_.!~*'()-]|%[0-9a-f]{2})*)?;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/i.test(raw.body)) {
         alert("Choose a supported image, audio or video file on the posting app's network.");
         return;
       }
-      const bytes = new TextEncoder().encode(JSON.stringify({ kind: pay.kind, body: pay.body, who: author })).length;
+      // Encrypt once and keep the ciphertext on the pending inscription: a
+      // retry must resend the same bytes or the upload cannot resume.
+      const inscription = pendingInscription || {
+        pay: lockOn && !attachment
+          ? { kind: "locked", body: await window.hanlock.encrypt(JSON.stringify(raw), $("#ci2_lock_pw").val()) }
+          : raw,
+        author: who, chain, adapter: window.iqCodein,
+      };
+      const { pay, author, adapter } = inscription;
+      const inscriptionChain = inscription.chain;
+      const bytes = utf8Bytes(JSON.stringify({ kind: pay.kind, body: pay.body, who: author }));
       if (overCapNow(bytes)) { openCap("choice"); return; }
       pendingInscription = inscription;
 

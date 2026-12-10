@@ -108,3 +108,107 @@ test('legacy demo still fetches when its controls are mounted', async (t) => {
   assert.equal(w.document.querySelector('#mp3 source').src, 'blob:synthetic-audio');
   assert.equal(w.document.querySelector('#playbtn').innerText, 'Start');
 });
+
+// --- quantum encryption (hanLock) -------------------------------------------
+const hanlock = require('hanlock');
+const lockPassword = '달빛고양이춤추는바다별';
+const settle = async (check) => { for (let i = 0; i < 400 && !check(); i++) await new Promise((r) => setTimeout(r, 10)); };
+
+async function lockedViewer(t, inner, extra) {
+  const body = await hanlock.encrypt(JSON.stringify(inner), lockPassword);
+  const w = await viewer(t, { kind: 'locked', body, who: 'ownerWallet123' }, extra);
+  w.hanlock = hanlock;
+  return { w, body };
+}
+
+test('a locked record shows a password prompt, not its content', async (t) => {
+  const { w, body } = await lockedViewer(t, { kind: 'text', body: 'top secret' });
+  assert.match(w.document.querySelector('#ci2_grid .th').textContent, /^\[ locked \]/);
+  assert.ok(w.document.querySelector('#ci2_view_body .vlock input'));
+  assert.equal(w.document.querySelector('#ci2_view_body').textContent.includes('top secret'), false);
+  // "I DON'T KNOW" reveals the Hangul ciphertext
+  const raw = w.document.querySelector('#ci2_view_body .vlock pre');
+  assert.equal(raw.classList.contains('hide'), true);
+  w.document.querySelectorAll('#ci2_view_body .vlock button')[1].click();
+  assert.equal(raw.classList.contains('hide'), false);
+  assert.equal(raw.textContent, body);
+});
+
+test('the right password opens a locked record as its real kind', async (t) => {
+  const image = 'data:image/png;base64,AA==';
+  const { w } = await lockedViewer(t, { kind: 'image', body: image });
+  w.document.querySelector('#ci2_view_body .vlock input').value = lockPassword;
+  w.document.querySelectorAll('#ci2_view_body .vlock button')[0].click();
+  await settle(() => w.document.querySelector('#ci2_view_body img'));
+  assert.equal(w.document.querySelector('#ci2_view_body img').getAttribute('src'), image);
+  assert.match(w.document.querySelector('#ci2_view_meta').textContent, /locked · image$/);
+});
+
+test('a wrong password says so and reveals nothing', async (t) => {
+  const { w } = await lockedViewer(t, { kind: 'text', body: 'top secret' });
+  w.document.querySelector('#ci2_view_body .vlock input').value = '달빛고양이춤추는바다꿈';
+  w.document.querySelectorAll('#ci2_view_body .vlock button')[0].click();
+  await settle(() => w.document.querySelector('#ci2_view_body .status').textContent === 'wrong password.');
+  assert.equal(w.document.querySelector('#ci2_view_body .status').textContent, 'wrong password.');
+  assert.equal(w.document.querySelector('#ci2_view_body').textContent.includes('top secret'), false);
+});
+
+test('a locked record cannot smuggle a kind the board does not write', async (t) => {
+  const { w } = await lockedViewer(t, { kind: 'token', body: '{"mint":"x"}' });
+  w.document.querySelector('#ci2_view_body .vlock input').value = lockPassword;
+  w.document.querySelectorAll('#ci2_view_body .vlock button')[0].click();
+  await settle(() => w.document.querySelector('#ci2_view_body .status').textContent === 'wrong password.');
+  assert.ok(w.document.querySelector('#ci2_view_body .vlock'));
+});
+
+test('the owner gets no token or NFT hand-off for a locked record, opened or not', async (t) => {
+  const provider = { publicKey: { toString: () => 'ownerWallet123' }, on() {}, removeListener() {} };
+  const extra = { connectWallet: async () => 'ownerWallet123', getWalletProvider: () => provider, getWallets: () => [] };
+  const hidden = (w, id) => w.document.querySelector(id).classList.contains('hide');
+  const reopenAsOwner = async (w) => {
+    w.$('#ci2_connect').trigger('click');
+    await new Promise(setImmediate);
+    w.$('#ci2_grid .rec').first().trigger('click');
+    await new Promise(setImmediate);
+  };
+
+  // control: the same wallet does get the hand-off for a plain record
+  const plain = await viewer(t, { kind: 'text', body: 'hi', who: 'ownerWallet123' }, extra);
+  await reopenAsOwner(plain);
+  assert.equal(hidden(plain, '#ci2_view_token'), false);
+
+  const { w } = await lockedViewer(t, { kind: 'text', body: 'top secret' }, extra);
+  await reopenAsOwner(w);
+  assert.equal(hidden(w, '#ci2_view_token') && hidden(w, '#ci2_view_nft'), true);
+  w.document.querySelector('#ci2_view_body .vlock input').value = lockPassword;
+  w.document.querySelectorAll('#ci2_view_body .vlock button')[0].click();
+  await settle(() => w.document.querySelector('#ci2_view_body > pre'));
+  assert.equal(w.document.querySelector('#ci2_view_body > pre').textContent, 'top secret');
+  assert.equal(hidden(w, '#ci2_view_token') && hidden(w, '#ci2_view_nft'), true);
+});
+
+test('turning the lock on quotes the encrypted size and needs a 10 character password', async (t) => {
+  const sizes = [];
+  const w = await viewer(t, { kind: 'text', body: 'hi' }, { estimateCost: (bytes) => { sizes.push(bytes); return { chunks: 1, total: 1 }; } });
+  w.hanlock = hanlock;
+  const $ = w.$;
+  $('#ci2_text').val('a'.repeat(1000)).trigger('input');
+  const plain = sizes.at(-1);
+  $('#ci2_lock_toggle').trigger('click');
+  const password = $('#ci2_lock_pw').val();
+  assert.equal([...password].length, 20);
+  assert.match(password, /^[가-힣]{20}$/);
+  const locked = sizes.at(-1);
+  const real = Buffer.byteLength(JSON.stringify({ kind: 'locked', who: '',
+    body: await hanlock.encrypt(JSON.stringify({ kind: 'text', body: 'a'.repeat(1000) }), password) }));
+  assert.equal(locked, real);
+  assert.ok(locked > plain * 1.7 && locked < plain * 2);
+  assert.equal($('#ci2_go').prop('disabled'), false);
+  $('#ci2_lock_pw').val('짧은비번').trigger('input');
+  assert.equal($('#ci2_go').prop('disabled'), true);
+  assert.match($('#ci2_go').text(), /PASSWORD NEEDS 10\+/);
+  $('#ci2_lock_pw').val('my own long passphrase').trigger('input'); // typed passwords are allowed
+  assert.equal($('#ci2_go').prop('disabled'), false);
+  $('#ci2_lock_toggle').trigger('click'); // off again
+  assert.equal(sizes.at(-1), plain);
+});
