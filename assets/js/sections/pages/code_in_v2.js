@@ -8,7 +8,7 @@
 
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=81";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=82";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let provider = null;   // phantom injected provider (solana only)
@@ -529,8 +529,19 @@
     // script execution); other files show a tag and download in the viewer.
     function renderThumb($th, obj) {
       const body = String(obj.body || "");
-      $th.removeClass("txt art");
-      if (obj.kind === "locked") { $th.addClass("txt").text("[ quantum lock ]\n" + body.slice(0, 200)); return; }
+      $th.removeClass("txt art lock");
+      // A locked row shows the QUANTUM INSCRIBED card (the image Q posts): the
+      // renderer at browser.iqlabs.dev stamps the ciphertext onto the template.
+      // The card is square, the box is 16:9, so it is contained, not cropped.
+      // Fall back to the ciphertext text if the card image cannot load.
+      if (obj.kind === "locked") {
+        const lockSig = obj.__txSignature || "";
+        const lockText = () => $th.removeClass("lock").addClass("txt").text("[ quantum lock ]\n" + body.slice(0, 200));
+        if (lockSig) {
+          $th.addClass("lock").html($("<img>").attr("src", "https://browser.iqlabs.dev/locked/" + lockSig + ".png").on("error", lockText));
+        } else lockText();
+        return;
+      }
       if (body.slice(0, 11) === "data:image/") { $th.html($("<img>").attr("src", body)); return; }
       if (body.slice(0, 11) === "data:audio/") {
         const meta = id3Of(obj.__txSignature || body.length + body.slice(-24), body);
