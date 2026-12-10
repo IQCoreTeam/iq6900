@@ -56,7 +56,8 @@
     // hands an inscription over. image / text / ascii / file posts can back a
     // coin; launch registry rows cannot.
     const LAUNCH_SITE = "https://inscribe.codes/";
-    const launchable = (kind, body) => ["image", "text", "ascii", "file"].includes(kind) && String(body || "").length > 0;
+    // "locked" launches too: inscribe.codes uses the card of its ciphertext as the picture
+    const launchable = (kind, body) => ["image", "text", "ascii", "file", "locked"].includes(kind) && String(body || "").length > 0;
 
     function returnAttachment() {
       if (!attachment?.result) return;
@@ -604,9 +605,7 @@
       // Launching moved to inscribe.codes: a coin from this inscription, or a
       // 1 of 1 NFT (solana). Only the owner sees the hand-off; the launchpad
       // re-checks ownership on its side.
-      // A locked record is ciphertext on chain (obj.sealed marks one opened
-      // here), so a coin or NFT made from it would carry the ciphertext.
-      const mine = !!who && owner === who && obj.kind !== "locked" && !obj.sealed;
+      const mine = !!who && owner === who;
       // Anyone can jump to the author's IQ browser profile (every inscription
       // that wallet owns). Only chains whose adapter exposes profileUrl show it;
       // browser.iqlabs.dev is Solana-only, so hood-in leaves this hidden.

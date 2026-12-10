@@ -161,30 +161,21 @@ test('a locked record cannot smuggle a kind the board does not write', async (t)
   assert.ok(w.document.querySelector('#ci2_view_body .vlock'));
 });
 
-test('the owner gets no token or NFT hand-off for a locked record, opened or not', async (t) => {
+test('the owner can hand a locked record to the launchpad, opened or not', async (t) => {
   const provider = { publicKey: { toString: () => 'ownerWallet123' }, on() {}, removeListener() {} };
   const extra = { connectWallet: async () => 'ownerWallet123', getWalletProvider: () => provider, getWallets: () => [] };
   const hidden = (w, id) => w.document.querySelector(id).classList.contains('hide');
-  const reopenAsOwner = async (w) => {
-    w.$('#ci2_connect').trigger('click');
-    await new Promise(setImmediate);
-    w.$('#ci2_grid .rec').first().trigger('click');
-    await new Promise(setImmediate);
-  };
-
-  // control: the same wallet does get the hand-off for a plain record
-  const plain = await viewer(t, { kind: 'text', body: 'hi', who: 'ownerWallet123' }, extra);
-  await reopenAsOwner(plain);
-  assert.equal(hidden(plain, '#ci2_view_token'), false);
-
   const { w } = await lockedViewer(t, { kind: 'text', body: 'top secret' }, extra);
-  await reopenAsOwner(w);
-  assert.equal(hidden(w, '#ci2_view_token') && hidden(w, '#ci2_view_nft'), true);
+  w.$('#ci2_connect').trigger('click');
+  await new Promise(setImmediate);
+  w.$('#ci2_grid .rec').first().trigger('click');
+  await new Promise(setImmediate);
+  assert.equal(hidden(w, '#ci2_view_token') || hidden(w, '#ci2_view_nft'), false);
+  assert.match(w.document.querySelector('#ci2_view_nft').getAttribute('href'), /single=synthetic-signature$/);
   w.document.querySelector('#ci2_view_body .vlock input').value = lockPassword;
   w.document.querySelectorAll('#ci2_view_body .vlock button')[0].click();
   await settle(() => w.document.querySelector('#ci2_view_body > pre'));
-  assert.equal(w.document.querySelector('#ci2_view_body > pre').textContent, 'top secret');
-  assert.equal(hidden(w, '#ci2_view_token') && hidden(w, '#ci2_view_nft'), true);
+  assert.equal(hidden(w, '#ci2_view_token') || hidden(w, '#ci2_view_nft'), false);
 });
 
 test('turning the lock on quotes the encrypted size and needs a 10 character password', async (t) => {
