@@ -8,7 +8,7 @@
 
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=78";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=79";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let provider = null;   // phantom injected provider (solana only)
@@ -37,6 +37,23 @@
     let lockOn = false;
     const LOCK_MIN = 10;
     const LOCKED_KINDS = ["text", "ascii", "image", "file"];
+    // One record kept in this browser's IndexedDB (database `name`), so an
+    // upload in flight survives a reload. keep(name)(mode, run) runs
+    // run(store) in a transaction and resolves with its request's result.
+    const keep = (name) => (mode, run) => new Promise((resolve, reject) => {
+      const open = indexedDB.open(name, 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("upload");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("upload", mode), request = run(tx.objectStore("upload"));
+        tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+        tx.onerror = () => { open.result.close(); reject(tx.error); };
+      };
+    });
+    // The solana inscription in flight: { pay, author }. pay is kept as written
+    // (a locked row keeps its ciphertext) because the SDK only skips chunks
+    // whose bytes match what already landed.
+    const kept = keep("iq6900_codein");
     // The row kind on chain is "locked"; the page calls it a quantum lock.
     const kindLabel = (kind) => (kind === "locked" ? "quantum lock" : String(kind || "text"));
     try {
@@ -184,6 +201,8 @@
       $("#ci2_lock_pw").on("input", refreshCost);
       $("#ci2_go").on("click", doInscribe);
       $("#ci2_retry").on("click", doInscribe);
+      $("#ci2_resume_go").on("click", resume);
+      $("#ci2_resume_drop").on("click", discard);
       $("#ci2_close").on("click", closeModal);
       $("#ci2_again").on("click", openCompose);
       $("#ci2_view").on("click", () => { closeModal(); switchTab("feed"); });
@@ -191,6 +210,7 @@
       if (window.iqCodein.hasOwnRpc()) $("#ci2_rpc_link").text("connection: custom RPC");
       refreshCost();
       if (!attachment) loadBoard();
+      offerResume();
       if (attachment) {
         $("#ci2_again").addClass("hide");
         $("#ci2_done").append('<p id="ci2_return_status" role="status"></p><button id="ci2_return" class="btn" type="button">ATTACH TO POST AGAIN</button>');
@@ -829,6 +849,42 @@
     }
     function closeModal() { $("#ci2_modal").addClass("hide"); }
 
+    // ---- an unfinished inscription, after a reload (solana) ----
+    // Hood In keeps its upload checkpoint in memory only, and a post attachment
+    // has its own return flow, so neither is offered for resume.
+    const resumable = () => !isEvm() && !attachment;
+    async function offerResume() {
+      const upload = resumable() ? await kept("readonly", (store) => store.get("current")).catch(() => null) : null;
+      $("#ci2_resume").toggleClass("hide", !upload);
+      if (upload) $("#ci2_resume_what").text(kindLabel(upload.pay.kind) + " · "
+        + (utf8Bytes(JSON.stringify({ ...upload.pay, who: upload.author })) / 1024).toFixed(1) + " KB · wallet "
+        + upload.author.slice(0, 4) + "..." + upload.author.slice(-4));
+    }
+    // Continue it with the wallet that started it: the same burner holds its
+    // session, so only the chunks that have not landed are sent.
+    async function resume() {
+      const upload = await kept("readonly", (store) => store.get("current")).catch(() => null);
+      if (!upload) return offerResume();
+      if (!who) await connect();
+      if (!who) return;
+      if (who !== upload.author) { alert("this inscription was started by wallet " + upload.author.slice(0, 4) + "..." + upload.author.slice(-4) + ". connect that wallet to resume it."); return; }
+      pendingInscription = { pay: upload.pay, author: upload.author, chain, adapter: window.iqCodein };
+      $("#ci2_modal").removeClass("hide");
+      $("#ci2_done").addClass("hide");
+      doInscribe();
+    }
+    // Drop it and send whatever its burner still holds back to the wallet.
+    // Chunks already written stay on chain and their fees are spent.
+    async function discard() {
+      if (!confirm("discard this unfinished inscription? what was already written stays on chain and is not refunded.")) return;
+      await kept("readwrite", (store) => store.delete("current")).catch(() => {});
+      offerResume();
+      if (!who) await connect();
+      if (!who) return;
+      const back = await window.iqCodein.sweep(window.iqCodein.connect(), await ensureBurner(), provider.publicKey).catch(() => 0);
+      if (back) alert((back / 1e9).toFixed(4) + " SOL went back to your wallet.");
+    }
+
     function checkAttachmentNetwork() {
       if (!attachment || (chain === attachment.chain &&
           new URLSearchParams(window.location.search).get("menu") === (attachment.chain === "evm" ? "hoodin" : "codein") &&
@@ -859,6 +915,10 @@
       const { pay, author, adapter } = inscription;
       const inscriptionChain = inscription.chain;
       const bytes = utf8Bytes(JSON.stringify({ kind: pay.kind, body: pay.body, who: author }));
+      if (!pendingInscription && resumable()) {
+        await kept("readwrite", (store) => store.put({ pay, author }, "current")).catch((e) => console.warn("[code-in] this upload will not survive a reload:", e));
+        offerResume();
+      }
       pendingInscription = inscription;
 
       $("#ci2_compose").addClass("hide"); $("#ci2_progress").removeClass("hide");
@@ -874,6 +934,7 @@
           $("#ci2_compose").removeClass("hide"); $("#ci2_progress").addClass("hide");
           return;
         }
+        if (resumable()) kept("readwrite", (store) => store.delete("current")).catch(() => {}).then(offerResume);
         $("#ci2_progress").addClass("hide"); $("#ci2_done").removeClass("hide");
         $("#ci2_win").text("done.exe");
         // a fresh image/text/ascii/file inscription can go straight to the launchpad
@@ -979,7 +1040,7 @@
       });
     }
 
-    $.extend(this, { init, relTime }); // relTime is shared with the SolTube page
+    $.extend(this, { init, relTime, keep }); // relTime and keep are shared with the SolTube page
   }
 
   $.code_in_v2 = new CodeInV2();

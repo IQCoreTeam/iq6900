@@ -8,7 +8,7 @@ const jquery = require('jquery');
 const assets = path.resolve(__dirname, '../assets');
 const source = (file) => fs.readFileSync(path.join(assets, file), 'utf8');
 
-async function viewer(t, row, extra) {
+async function viewer(t, row, extra, prepare) {
   const dom = new JSDOM('<div id="main_section"></div>', {
     url: 'http://localhost/?menu=codein', runScripts: 'outside-only',
   });
@@ -25,6 +25,7 @@ async function viewer(t, row, extra) {
     readOne: async () => row,
     ...extra,
   };
+  if (prepare) prepare(w); // browser globals the page reads while it starts
   w.$.ajax = ({ success }) => success(source('html/sections/code_in_v2.html'));
   w.eval(source('js/sections/pages/code_in_v2.js'));
   w.$.code_in_v2.init('synthetic-signature');
@@ -221,4 +222,101 @@ test('a large inscription is quoted, not capped', async (t) => {
   assert.equal(w.document.querySelector('#ci2_overcap'), null);
   assert.equal(w.document.querySelector('#ci2_cap_choice'), null);
   assert.equal(/shrink/i.test(w.document.querySelector('#ci2_compose').textContent), false);
+});
+
+// --- resume after a reload ---------------------------------------------------
+// The slice of IndexedDB the page uses, backed by a Map two "page loads" share.
+function fakeIndexedDB(data) {
+  return { open() {
+    const request = {};
+    const store = {
+      get: (key) => ({ result: data.get(key) }),
+      put: (value, key) => { data.set(key, structuredClone(value)); return {}; },
+      delete: (key) => { data.delete(key); return {}; },
+    };
+    request.result = { createObjectStore() {}, close() {}, transaction() {
+      const tx = { objectStore: () => store };
+      setImmediate(() => tx.oncomplete());
+      return tx;
+    } };
+    setImmediate(() => { request.onupgradeneeded(); request.onsuccess(); });
+    return request;
+  } };
+}
+const idle = async () => { for (let i = 0; i < 6; i++) await new Promise(setImmediate); };
+
+async function resumeViewer(t, data, inscribe) {
+  const provider = { publicKey: { toString: () => 'ownerWallet123' }, on() {}, removeListener() {}, signMessage: async () => new Uint8Array(64) };
+  const w = await viewer(t, { kind: 'text', body: 'hi', who: 'someoneElse' }, {
+    connectWallet: async () => 'ownerWallet123', getWalletProvider: () => provider, getWallets: () => [],
+    deriveBurner: async () => ({ publicKey: 'burner' }), connect: () => ({}), getSpeed: () => 'auto', recommendSpeed: () => 'light',
+    sweep: async () => 0, notify: async () => {}, viewUrl: (sig) => 'https://iqlabs.dev/?post=' + sig, inscribe,
+  }, (w) => { w.indexedDB = fakeIndexedDB(data); w.alert = () => {}; w.confirm = () => true; });
+  return w;
+}
+
+test('an inscription that stops midway is offered again after a reload and resumes with the same bytes', async (t) => {
+  const data = new Map();
+  const sent = [];
+  const first = await resumeViewer(t, data, async (args) => { sent.push(args.body); throw new Error('block height exceeded'); });
+  await idle();
+  assert.equal(first.document.querySelector('#ci2_resume').classList.contains('hide'), true);
+  first.$('#ci2_text').val('a long inscription');
+  first.$('#ci2_go').trigger('click');
+  await settle(() => !first.document.querySelector('#ci2_retry').classList.contains('hide'));
+  assert.deepEqual(data.get('current'), { pay: { kind: 'text', body: 'a long inscription' }, author: 'ownerWallet123' });
+
+  // reload: a fresh page over the same browser storage
+  const second = await resumeViewer(t, data, async (args) => { sent.push(args.body); return { sig: 'resumedSignature' }; });
+  await settle(() => !second.document.querySelector('#ci2_resume').classList.contains('hide'));
+  assert.match(second.document.querySelector('#ci2_resume_what').textContent, /^text · 0\.1 KB · wallet owne\.\.\.t123$/);
+  second.$('#ci2_resume_go').trigger('click');
+  await settle(() => !second.document.querySelector('#ci2_done').classList.contains('hide'));
+  assert.deepEqual(sent, ['a long inscription', 'a long inscription']);
+  await idle();
+  assert.equal(data.has('current'), false);
+  assert.equal(second.document.querySelector('#ci2_resume').classList.contains('hide'), true);
+});
+
+test('a locked inscription resumes with the ciphertext it started with', async (t) => {
+  const data = new Map();
+  const sent = [];
+  const first = await resumeViewer(t, data, async (args) => { sent.push(args); throw new Error('block height exceeded'); });
+  first.hanlock = hanlock;
+  first.$('#ci2_text').val('top secret');
+  first.$('#ci2_lock_toggle').trigger('click');
+  first.$('#ci2_go').trigger('click');
+  await settle(() => !first.document.querySelector('#ci2_retry').classList.contains('hide'));
+  const second = await resumeViewer(t, data, async (args) => { sent.push(args); return { sig: 'resumedSignature' }; });
+  await settle(() => !second.document.querySelector('#ci2_resume').classList.contains('hide'));
+  assert.match(second.document.querySelector('#ci2_resume_what').textContent, /^quantum lock · /);
+  second.$('#ci2_resume_go').trigger('click');
+  await settle(() => !second.document.querySelector('#ci2_done').classList.contains('hide'));
+  assert.equal(sent[0].kind, 'locked');
+  assert.equal(sent[1].body, sent[0].body);
+});
+
+test('discarding an unfinished inscription clears it and sweeps the burner', async (t) => {
+  const data = new Map([['current', { pay: { kind: 'text', body: 'x' }, author: 'ownerWallet123' }]]);
+  let swept = 0;
+  const w = await resumeViewer(t, data, async () => ({ sig: 's' }));
+  w.iqCodein.sweep = async () => { swept++; return 5000; };
+  await settle(() => !w.document.querySelector('#ci2_resume').classList.contains('hide'));
+  assert.equal(w.document.querySelector('#ci2_resume').classList.contains('hide'), false);
+  w.$('#ci2_resume_drop').trigger('click');
+  await settle(() => swept === 1);
+  assert.equal(data.has('current'), false);
+  assert.equal(w.document.querySelector('#ci2_resume').classList.contains('hide'), true);
+});
+
+test('another wallet cannot resume an inscription it did not start', async (t) => {
+  const data = new Map([['current', { pay: { kind: 'text', body: 'x' }, author: 'aDifferentWallet99' }]]);
+  let calls = 0;
+  const w = await resumeViewer(t, data, async () => { calls++; return { sig: 's' }; });
+  await settle(() => !w.document.querySelector('#ci2_resume').classList.contains('hide'));
+  assert.equal(w.document.querySelector('#ci2_resume').classList.contains('hide'), false);
+  w.$('#ci2_resume_go').trigger('click');
+  await idle(); await idle();
+  assert.equal(calls, 0);
+  assert.equal(data.has('current'), true);
 });

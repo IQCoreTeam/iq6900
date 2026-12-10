@@ -104,6 +104,9 @@
 #ci2 #ci2_view_body .vtrack .t1{color:var(--hi);font:500 13px/1.4 'Kode Mono',monospace}
 #ci2 #ci2_view_body .vtrack .t2{opacity:.6;font:500 11px/1.4 'Kode Mono',monospace;margin-top:2px}
 #ci2 #ci2_view_body .vpre{margin:0;border:1px solid var(--fg35);border-radius:5px;padding:16px;min-height:90px;color:var(--hi);white-space:pre;overflow:auto;background:rgba(0,0,0,.3);font:500 12px/1.5 'Kode Mono',monospace}
+#ci2 .resume{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid #e0a84e;border-radius:5px;background:rgba(224,168,78,.06);padding:10px 14px;margin:0 0 12px;font:500 12px/1.6 'Kode Mono',monospace}
+#ci2 .resume > span{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+#ci2 .resume b{color:#e0a84e;font-weight:500;letter-spacing:.08em}
 #ci2 .donebox{text-align:left;margin-top:18px}
 #ci2 .donebox label{display:block;margin:12px 2px 6px;font:500 10px 'Kode Mono',monospace;letter-spacing:.12em;opacity:.6}
 #ci2 .donebox .row{display:flex;gap:8px}
@@ -170,6 +173,11 @@
     </div>
     <div class="body">
       <p class="file-notice">files here are inscribed by anyone on the internet. be careful with what you download.</p>
+      <div id="ci2_resume" class="resume hide" role="status">
+        <span><b>UNFINISHED INSCRIPTION</b> · <span id="ci2_resume_what"></span></span>
+        <button class="btn" id="ci2_resume_go" type="button">RESUME</button>
+        <button class="btn ghost" id="ci2_resume_drop" type="button">DISCARD</button>
+      </div>
       <div id="ci2_scroll">
         <div id="ci2_grid" class="grid"></div>
         <p id="ci2_empty" class="muted hide" style="text-align:center;padding:30px 0">nothing here yet.</p>

@@ -22,16 +22,7 @@
     // up: { video, card, who, budget }. The shrunk video itself has to be kept
     // because encoding the same file again gives different bytes, and the SDK
     // only skips chunks whose content matches what already landed.
-    const kept = (mode, run) => new Promise((resolve, reject) => {
-      const open = indexedDB.open("iq6900_soltube", 1);
-      open.onupgradeneeded = () => open.result.createObjectStore("upload");
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const tx = open.result.transaction("upload", mode), request = run(tx.objectStore("upload"));
-        tx.oncomplete = () => { open.result.close(); resolve(request.result); };
-        tx.onerror = () => { open.result.close(); reject(tx.error); };
-      };
-    });
+    const kept = $.code_in_v2.keep("iq6900_soltube");
     const profiles = new Map(); // wallet -> its IQ profile lookup, one request per wallet
 
     function init(v) {
