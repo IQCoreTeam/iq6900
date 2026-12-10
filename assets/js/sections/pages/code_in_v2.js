@@ -8,7 +8,7 @@
 
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=79";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=80";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let provider = null;   // phantom injected provider (solana only)
