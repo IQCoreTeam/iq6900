@@ -273,6 +273,7 @@ test('an inscription that stops midway is offered again after a reload and resum
   second.$('#ci2_resume_go').trigger('click');
   await settle(() => !second.document.querySelector('#ci2_done').classList.contains('hide'));
   assert.deepEqual(sent, ['a long inscription', 'a long inscription']);
+  assert.equal(second.document.querySelector('#ci2_refund').classList.contains('hide'), true); // nothing came back
   await idle();
   assert.equal(data.has('current'), false);
   assert.equal(second.document.querySelector('#ci2_resume').classList.contains('hide'), true);
@@ -319,4 +320,14 @@ test('another wallet cannot resume an inscription it did not start', async (t) =
   await idle(); await idle();
   assert.equal(calls, 0);
   assert.equal(data.has('current'), true);
+});
+
+test('the done screen says how much of the funding came back', async (t) => {
+  const w = await resumeViewer(t, new Map(), async () => ({ sig: 'doneSignature', refunded: 81234567 }));
+  w.$('#ci2_text').val('gm');
+  w.$('#ci2_go').trigger('click');
+  await settle(() => !w.document.querySelector('#ci2_done').classList.contains('hide'));
+  const refund = w.document.querySelector('#ci2_refund');
+  assert.equal(refund.classList.contains('hide'), false);
+  assert.equal(refund.textContent, '// 0.0812 SOL of the funding was not spent and went back to your wallet.');
 });

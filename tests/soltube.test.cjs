@@ -20,7 +20,7 @@ async function loadSoltube(calls, stored = {}) {
       writer: { codeIn: async (input, data, filename, method, filetype) => { calls.push(['codeIn', data, filetype]); return 'video-signature'; } },
     },
     './feed.js': { soltubeSeed: 'soltube-seed' },
-    './inscribe.js?v=10': {
+    './inscribe.js?v=11': {
       topUp: async (connection, wallet, burner, target) => { calls.push(['topUp', target]); },
       sweep: async () => { calls.push(['sweep']); return 0; },
       writeFeedRow: async ({ tableSeed, row }) => { calls.push(['row', tableSeed, JSON.parse(row)]); return 'row-signature'; },

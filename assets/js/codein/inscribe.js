@@ -49,8 +49,8 @@ export async function inscribe({ connection, wallet, burner, kind, body, speed, 
   // Best-effort: the inscription is already on-chain, so a sweep hiccup must
   // not surface as a failure. Leftover stays in the burner and shrinks the
   // next topUp anyway.
-  await sweep(connection, burner, wallet.publicKey).catch((e) => console.warn("[code-in] sweep skipped:", e && e.message));
-  return { sig };
+  const refunded = await sweep(connection, burner, wallet.publicKey).catch((e) => { console.warn("[code-in] sweep skipped:", e && e.message); return 0; });
+  return { sig, refunded };
 }
 
 // Write one row into a table of the feed db_root, funding-free: the burner must

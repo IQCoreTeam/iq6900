@@ -6,7 +6,7 @@
 import { writer } from "@iqlabs-official/solana-sdk";
 import { soltubeSeed } from "./feed.js";
 import { estimateCost, estimateSeconds, getAccountRent } from "./cost.js?v=7";
-import { topUp, sweep, writeFeedRow } from "./inscribe.js?v=10";
+import { topUp, sweep, writeFeedRow } from "./inscribe.js?v=11";
 
 // The landed video of an unfinished upload. A retry of the same file skips
 // straight to the row instead of paying for the bytes twice.

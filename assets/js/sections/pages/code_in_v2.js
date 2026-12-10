@@ -8,7 +8,7 @@
 
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=80";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=81";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let provider = null;   // phantom injected provider (solana only)
@@ -937,6 +937,8 @@
         if (resumable()) kept("readwrite", (store) => store.delete("current")).catch(() => {}).then(offerResume);
         $("#ci2_progress").addClass("hide"); $("#ci2_done").removeClass("hide");
         $("#ci2_win").text("done.exe");
+        // what the burner did not spend was swept back; say how much
+        $("#ci2_refund").toggleClass("hide", !(res.refunded > 0)).text("// " + ((res.refunded || 0) / 1e9).toFixed(4) + " SOL of the funding was not spent and went back to your wallet.");
         // a fresh image/text/ascii/file inscription can go straight to the launchpad
         const canLaunch = launchable(pay.kind, pay.body);
         $("#ci2_launch_after").toggleClass("hide", !canLaunch);
