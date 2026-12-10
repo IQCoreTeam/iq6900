@@ -615,13 +615,12 @@
       $("#ci2_view_nft").toggleClass("hide", !(mine && !isEvm())).attr("href", LAUNCH_SITE + "?view=nft&single=" + encodeURIComponent(sig));
     }
 
-    // Password prompt for a locked record. A correct password re-opens the
-    // viewer on the decrypted {kind, body}; "I DON'T KNOW" shows the ciphertext.
+    // A locked record shows its ciphertext with a password prompt above it. A
+    // correct password re-opens the viewer on the decrypted {kind, body}.
     function lockForm(sig, obj) {
       const body = String(obj.body || "");
       const $pw = $("<input>").attr({ type: "text", autocomplete: "off", spellcheck: "false", placeholder: "password" });
       const $status = $("<p>").addClass("muted status");
-      const $raw = $("<pre>").addClass("vpre hide").text(body);
       const unlock = async () => {
         $status.text("unlocking...");
         let inner = null;
@@ -634,9 +633,8 @@
       return $("<div>").addClass("vlock")
         .append($("<div>").addClass("muted").text("// locked with hanLock. enter the password to open it."))
         .append($("<div>").addClass("row").append($pw)
-          .append($("<button>").addClass("btn").attr("type", "button").text("UNLOCK").on("click", unlock))
-          .append($("<button>").addClass("btn ghost").attr("type", "button").text("I DON'T KNOW").on("click", () => $raw.removeClass("hide"))))
-        .append($status).append($raw);
+          .append($("<button>").addClass("btn").attr("type", "button").text("UNLOCK").on("click", unlock)))
+        .append($status).append($("<pre>").addClass("vpre").text(body));
     }
 
     // Share the site's direct record link; opening it loads the board + viewer.

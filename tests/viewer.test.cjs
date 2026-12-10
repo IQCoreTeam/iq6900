@@ -121,17 +121,13 @@ async function lockedViewer(t, inner, extra) {
   return { w, body };
 }
 
-test('a locked record shows a password prompt, not its content', async (t) => {
+test('a locked record shows its ciphertext and a password prompt, not its content', async (t) => {
   const { w, body } = await lockedViewer(t, { kind: 'text', body: 'top secret' });
   assert.match(w.document.querySelector('#ci2_grid .th').textContent, /^\[ locked \]/);
   assert.ok(w.document.querySelector('#ci2_view_body .vlock input'));
+  assert.equal(w.document.querySelector('#ci2_view_body .vlock pre').textContent, body);
+  assert.equal(w.document.querySelectorAll('#ci2_view_body .vlock button').length, 1);
   assert.equal(w.document.querySelector('#ci2_view_body').textContent.includes('top secret'), false);
-  // "I DON'T KNOW" reveals the Hangul ciphertext
-  const raw = w.document.querySelector('#ci2_view_body .vlock pre');
-  assert.equal(raw.classList.contains('hide'), true);
-  w.document.querySelectorAll('#ci2_view_body .vlock button')[1].click();
-  assert.equal(raw.classList.contains('hide'), false);
-  assert.equal(raw.textContent, body);
 });
 
 test('the right password opens a locked record as its real kind', async (t) => {
