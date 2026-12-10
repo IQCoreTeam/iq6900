@@ -6,7 +6,7 @@
 import { Connection, PublicKey } from "@solana/web3.js";
 import { setRpcUrl, reader, contract } from "@iqlabs-official/solana-sdk";
 import { deriveBurner } from "./burner.js";
-import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=1";
+import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=2";
 import { estimateCost, estimateSeconds } from "./cost.js?v=7";
 import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=11";
 import { uploadVideo, quoteVideo } from "./soltube.js?v=2";
