@@ -6,13 +6,11 @@
 (function ($) {
   $.extend(true, window, { code_in_v2: CodeInV2 });
 
-  const CAP_KB = 256; // solana: mainnet-measured on the default free RPC (publicnode): 32-512KB all landed with 0 rpc errors; 256KB ~51s is the wait we accept, above it recommend own RPC / SDK
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=77";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=78";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
-    let bigAck = false;    // hoodin: user accepted the many-signatures flow
     let provider = null;   // phantom injected provider (solana only)
     let who = null;        // user pubkey (base58) / evm address
     let burner = null;     // derived once per session (solana only)
@@ -89,7 +87,7 @@
       walletGeneration++;
       removeWalletListeners();
       chain = attachment ? attachment.chain : (chainName === "evm" ? "evm" : "solana");
-      who = null; burner = null; bigAck = false; // route switch = fresh wallet state
+      who = null; burner = null; // route switch = fresh wallet state
       pendingInscription = null;
       // Keep the route in the URL so refreshing stays on this board instead of
       // falling back to the home page (stack cards call init() directly).
@@ -118,7 +116,7 @@
         if (chains().evm) { window.iqCodein = chains().evm; cb(); return; }
         // import() in a classic script resolves against THIS script's URL, so
         // anchor the specifier to the document instead.
-        import(new URL("js/codein/evm.js?v=19", document.baseURI).href)
+        import(new URL("js/codein/evm.js?v=20", document.baseURI).href)
           .then(() => { window.iqCodein = chains().evm; cb(); })
           .catch((e) => { console.error("[hood-in] adapter load failed:", e); $("#ci2_empty").text("could not load the robinhood module. refresh to retry."); });
         return;
@@ -173,7 +171,6 @@
       $("#ci2_copy_link, #ci2_copy_tx").on("click", copyLink);
       $("#ci2_more").on("click", () => loadBoard(boardCursor));
       $("#ci2_scroll").on("scroll", onBoardScroll);
-      $("#ci2_overcap").on("click", () => openCap("choice"));
       $("#ci2_bigfile").on("click", openBigFile);
       $("#ci2_big_close").on("click", () => $("#ci2_big_modal").addClass("hide"));
       $("#ci2_big_rpc").on("click", () => openCap("rpc"));
@@ -182,8 +179,6 @@
       $("#ci2_rpc_link").on("click", () => openCap("rpc"));
       $("#ci2_rpc_apply").on("click", applyRpc);
       $("#ci2_cap_close").on("click", () => $("#ci2_cap_modal").addClass("hide"));
-      $("#ci2_cap_pick_rpc").on("click", () => openCap("rpc"));
-      $("#ci2_cap_pick_sdk").on("click", () => openCap("sdk"));
       $("#ci2_lock_toggle").on("click", toggleLock);
       $("#ci2_lock_new").on("click", () => { $("#ci2_lock_pw").val(window.hanlock.generatePassword(20)); refreshCost(); });
       $("#ci2_lock_pw").on("input", refreshCost);
@@ -224,15 +219,6 @@
       $("#ci2_total_label").text("on-chain fee (est)");
       $("#ci2_rpc_link").text(M.connLabel);
       $("#ci2_view_scan").text(M.scanLabel);
-      $("#ci2_overcap").html("over the " + M.maxSigs + " signature budget. <span style='color:#8fffb0'>easiest fix: shrink the image (convert to WebP)</span> - <u>click here for how</u>, or use the SDK / continue and sign each tx.");
-      $("#ci2_cap_choice > p").text("this inscription needs more than " + M.maxSigs + " wallet signatures. shrinking the file is the easy way out; the SDK / CLI is the steady path, and you can also continue and approve each tx.");
-      $("#ci2_cap_pick_rpc").addClass("hide"); // rpc does not lift the cap on evm (the wallet broadcasts)
-      $("#ci2_cap_continue").removeClass("hide").on("click", () => {
-        bigAck = true;
-        $("#ci2_cap_modal").addClass("hide");
-        refreshCost();
-        doInscribe();
-      });
     }
 
     // Wallet Standard icons are data: image URIs; anything else is not rendered.
@@ -768,13 +754,6 @@
       });
     }
 
-    // solana caps on payload KB (public-RPC write limit, lifted by a user RPC);
-    // hood caps on the wallet-popup count (25 signatures, opt-out via continue).
-    function overCapNow(bytes) {
-      if (isEvm()) return window.iqCodein.estimateCost(bytes).sigs > window.iqCodein.meta.maxSigs && !bigAck;
-      return bytes / 1024 > CAP_KB && !window.iqCodein.hasOwnRpc();
-    }
-
     const utf8Bytes = (text) => new TextEncoder().encode(text).length;
 
     function toggleLock() {
@@ -800,14 +779,14 @@
       $("#ci2_size").text((bytes / 1024).toFixed(1) + " KB");
       $("#ci2_chunks").text(isEvm() ? "x " + est.sigs : "x " + est.chunks);
       $("#ci2_total").text(isEvm() ? est.totalLabel : (est.total / 1e9).toFixed(4) + " SOL");
-      const overCap = overCapNow(bytes);
-      $("#ci2_overcap").toggleClass("hide", !overCap);
-      // Over cap the button stays clickable but becomes the CTA into the cap
-      // modal (doInscribe routes it there); disable only when there's nothing to write.
+      // No size cap: the cost and the time are quoted up front, and a paused
+      // upload resumes. The time quote is solana's measured public-RPC rate.
+      const seconds = isEvm() ? 0 : window.iqCodein.estimateSeconds(bytes);
+      $("#ci2_time_row").toggleClass("hide", isEvm());
+      $("#ci2_time").text(seconds < 90 ? "~" + seconds + " sec" : "~" + Math.round(seconds / 60) + " min");
       $("#ci2_go").prop("disabled", !pay.body || lockShort)
-        .text(lockShort ? "PASSWORD NEEDS " + LOCK_MIN + "+ CHARACTERS" : overCap
-          ? (isEvm() ? "OVER " + window.iqCodein.meta.maxSigs + " SIGNATURES - SHRINK IT, SDK OR CONTINUE" : "OVER 256KB - SHRINK THE IMAGE, RPC OR SDK")
-          : (isEvm() ? "INSCRIBE / " + est.sigs + " SIGNATURES" : "FUND + INSCRIBE / 1 SIGNATURE"));
+        .text(lockShort ? "PASSWORD NEEDS " + LOCK_MIN + "+ CHARACTERS"
+          : isEvm() ? "INSCRIBE / " + est.sigs + " SIGNATURES" : "FUND + INSCRIBE / 1 SIGNATURE");
     }
 
     function openBigFile() {
@@ -823,12 +802,11 @@
       $("#ci2_spd_row .spd").each(function () { $(this).toggleClass("on", $(this).attr("data-speed") === s); });
     }
 
-    // over-cap flow: a modal with choice -> rpc | sdk. The connection link jumps
+    // connection menu: rpc | sdk. The connection link jumps
     // straight to rpc; the disabled-looking cap CTA opens the choice.
     function openCap(view) {
-      $("#ci2_cap_size").text($("#ci2_size").text());
-      ["choice", "rpc", "sdk"].forEach((v) => $("#ci2_cap_" + v).toggleClass("hide", v !== view));
-      if (view === "rpc") markSpeed(); // the speed chips live in the rpc view
+      ["rpc", "sdk"].forEach((v) => $("#ci2_cap_" + v).toggleClass("hide", v !== view));
+      if (view === "rpc" && !isEvm()) markSpeed(); // the speed chips live in the rpc view and are solana-only
       $("#ci2_cap_modal").removeClass("hide");
     }
 
@@ -881,7 +859,6 @@
       const { pay, author, adapter } = inscription;
       const inscriptionChain = inscription.chain;
       const bytes = utf8Bytes(JSON.stringify({ kind: pay.kind, body: pay.body, who: author }));
-      if (overCapNow(bytes)) { openCap("choice"); return; }
       pendingInscription = inscription;
 
       $("#ci2_compose").addClass("hide"); $("#ci2_progress").removeClass("hide");

@@ -160,7 +160,6 @@ const surface = {
     boardTitle: "board.exe · robinhood",
     connLabel: "connection: robinhood public rpc",
     scanLabel: "EXPLORER",
-    maxSigs: 25, // default popup budget; over it the cap modal offers SDK or continue-anyway
   },
 
   // The wallet is the signer AND the broadcaster; connect = request accounts,

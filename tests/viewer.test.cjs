@@ -20,6 +20,7 @@ async function viewer(t, row, extra) {
     imgUrl:s=>'https://gateway.iqlabs.dev/img/'+s,renderUrl:s=>'https://gateway.iqlabs.dev/render/'+s,market:{enrich:async()=>[]},
     hasOwnRpc: () => false,
     estimateCost: () => ({ chunks: 1, total: 1 }),
+    estimateSeconds: () => 1,
     readBoard: async () => ({ rows: [row], nextCursor: null }),
     readOne: async () => row,
     ...extra,
@@ -204,4 +205,20 @@ test('turning the lock on quotes the encrypted size and needs a 10 character pas
   assert.equal($('#ci2_go').prop('disabled'), false);
   $('#ci2_lock_toggle').trigger('click'); // off again
   assert.equal(sizes.at(-1), plain);
+});
+
+test('a large inscription is quoted, not capped', async (t) => {
+  const w = await viewer(t, { kind: 'text', body: 'hi' }, {
+    estimateCost: () => ({ chunks: 300, total: 30000000 }),
+    estimateSeconds: (bytes) => Math.ceil(bytes / 1024 * 0.2),
+  });
+  const $ = w.$;
+  $('#ci2_text').val('a'.repeat(1024 * 1024)).trigger('input');
+  assert.equal($('#ci2_go').prop('disabled'), false);
+  assert.equal($('#ci2_go').text(), 'FUND + INSCRIBE / 1 SIGNATURE');
+  assert.equal($('#ci2_time').text(), '~3 min');
+  assert.equal($('#ci2_total').text(), '0.0300 SOL');
+  assert.equal(w.document.querySelector('#ci2_overcap'), null);
+  assert.equal(w.document.querySelector('#ci2_cap_choice'), null);
+  assert.equal(/shrink/i.test(w.document.querySelector('#ci2_compose').textContent), false);
 });

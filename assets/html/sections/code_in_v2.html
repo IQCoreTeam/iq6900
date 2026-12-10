@@ -228,7 +228,6 @@
           <div id="ci2_p_image" class="pane hide">
             <div class="upl_row">
               <label class="btn ghost upl">CHOOSE IMAGE<input id="ci2_image_file" type="file" accept="image/*"></label>
-              <a class="btn ghost" href="https://squoosh.app/" target="_blank" rel="noopener" style="text-decoration:none">SHRINK IMAGE ↗</a>
             </div>
             <label class="ci2_cmp"><input type="checkbox" id="ci2_image_compress" checked> auto-compress to WebP<span id="ci2_image_size" class="ci2_sz"></span></label>
             <div id="ci2_image_prev" class="prev"></div>
@@ -240,10 +239,10 @@
           <div class="meter" style="border:1px solid var(--fg40);border-radius:5px;margin-top:14px">
             <div><span class="muted" style="font-size:12px;opacity:.6">size</span><span id="ci2_size">-</span></div>
             <div><span class="muted" id="ci2_chunks_label" style="font-size:12px;opacity:.6">chunks &middot; v1 4KB</span><span id="ci2_chunks">-</span></div>
+            <div id="ci2_time_row"><span class="muted" style="font-size:12px;opacity:.6">upload time (est)</span><span id="ci2_time">-</span></div>
             <div class="total"><span id="ci2_total_label">funding budget (est)</span><span id="ci2_total">-</span></div>
           </div>
           <p id="ci2_firstnote" class="muted" style="margin:6px 2px 0;opacity:.5">Includes fresh-account rent and a safety buffer. Funding adjusts for existing accounts; unused SOL is returned after completion.</p>
-          <p id="ci2_overcap" class="muted hide" style="color:#e0a84e;margin-top:8px;cursor:pointer">over the 256KB public-RPC cap. <span style="color:var(--hi)">easiest fix: shrink the image (convert to WebP)</span> - <u>click here for how</u>, or add your own RPC / use the SDK.</p>
           <div id="ci2_lock" class="lock">
             <span id="ci2_lock_toggle">need quantum encryption?</span>
             <div id="ci2_lock_panel" class="hide">
@@ -338,26 +337,13 @@
     </div>
   </div>
 
-  <!-- over-cap: choose RPC or SDK, then the picked menu (opened from the button, the overcap hint, or the connection link) -->
+  <!-- connection menu: RPC + speed, or the SDK snippet (opened from the connection link or the big-file guide) -->
   <div id="ci2_cap_modal" class="modal mcenter hide">
     <div class="panel" style="width:560px;max-width:100%">
-      <div class="bar"><span style="opacity:.8">too_big.exe</span>
-        <span id="ci2_cap_size" style="margin-left:auto;opacity:.6"></span>
-        <span id="ci2_cap_close" class="tab" style="margin-left:10px;opacity:.7">x</span>
+      <div class="bar"><span style="opacity:.8">connection.exe</span>
+        <span id="ci2_cap_close" class="tab" style="margin-left:auto;opacity:.7">x</span>
       </div>
       <div class="body">
-        <div id="ci2_cap_choice">
-          <p class="muted" style="margin:0 0 14px">this inscription is over the 256KB public-RPC cap. choose how to continue:</p>
-          <div style="border:1px solid var(--hi);border-radius:5px;padding:11px 13px;margin:0 0 14px;background:rgba(43,213,45,.06)">
-            <p class="muted" style="margin:0;color:var(--hi);letter-spacing:.08em">EASIEST: JUST SHRINK THE IMAGE</p>
-            <p class="muted" style="margin:7px 0 0">no SDK needed. convert it to WebP at <a href="https://squoosh.app" target="_blank" rel="noopener" style="color:var(--fg)">squoosh.app &#8599;</a> (free, runs in your browser, nothing gets uploaded). pick WebP, drag the quality slider, resize if it is huge. most images land well under the cap. then come back and re-select the file.</p>
-          </div>
-          <div style="display:flex;gap:10px">
-            <button id="ci2_cap_pick_rpc" class="btn" style="flex:1">ADD YOUR OWN RPC</button>
-            <button id="ci2_cap_pick_sdk" class="btn ghost" style="flex:1">USE SDK / CLI</button>
-          </div>
-          <button id="ci2_cap_continue" class="btn ghost hide" style="width:100%;margin-top:10px">CONTINUE ANYWAY - SIGN EACH TX IN YOUR WALLET</button>
-        </div>
         <div id="ci2_cap_rpc" class="rpcbox hide">
           <p class="muted" style="margin:0 0 4px;color:#e0a84e">warning: whether a large write lands depends on your RPC. a free-tier or rate-limited endpoint is fine for small notes, but a big file can stall or fail mid-upload - use a paid/fast RPC for large inscriptions.</p>
           <div style="display:flex;gap:8px;margin-top:12px"><input id="ci2_rpc" placeholder="https://mainnet.helius-rpc.com/?api-key=..."><button id="ci2_rpc_apply" class="btn" style="white-space:nowrap">USE RPC</button></div>
@@ -396,11 +382,11 @@ await writer.writeRow(conn, signer,
         <span id="ci2_big_close" class="tab" style="margin-left:auto;opacity:.7">x</span>
       </div>
       <div class="body" style="max-height:74vh;overflow:auto">
-        <p class="muted bigsol" style="margin:0 0 12px">the shared RPC is fine up to ~256KB (a 256KB write takes about a minute). for a really BIG file (MBs): <span style="color:var(--fg)">honestly, use the SDK / CLI.</span> the browser flow works, but off-browser is the steady path.</p>
-        <p class="muted bighood hide" style="margin:0 0 12px">on hood-in your wallet signs each batch itself, so the budget is signatures, not bytes: ~25 popups fits roughly a 1.3MB image (1.8MB of text). bigger is allowed - CONTINUE just means more popups - but for a really BIG file (MBs): <span style="color:var(--fg)">honestly, use the SDK / CLI.</span></p>
+        <p class="muted bigsol" style="margin:0 0 12px">there is no size cap here: the cost and the upload time are shown before you start, and a paused upload picks up where it stopped. a big file just takes longer (about a minute per 256KB on the shared RPC). for a really BIG file (MBs), <span style="color:var(--fg)">the SDK / CLI</span> is still the steady path.</p>
+        <p class="muted bighood hide" style="margin:0 0 12px">on hood-in a burner uploads the batches, so your wallet signs 3 transactions whatever the size. there is no size cap; a big file just takes longer. for a really BIG file (MBs), <span style="color:var(--fg)">the SDK / CLI</span> is still the steady path.</p>
 
-        <p class="muted" style="margin:0 0 4px;color:var(--hi)">0. IS IT JUST A BIG IMAGE? SHRINK IT INSTEAD</p>
-        <p class="muted" style="margin:0 0 14px">most "too big" images do not need any of the below. convert to WebP at <a href="https://squoosh.app" target="_blank" rel="noopener">squoosh.app &#8599;</a> (free, in-browser, private), drop the quality a bit and resize, and it usually fits under the cap.</p>
+        <p class="muted" style="margin:0 0 4px;color:var(--hi)">0. A BIG IMAGE? SHRINKING IT SAVES TIME AND FEES</p>
+        <p class="muted" style="margin:0 0 14px">optional. converting to WebP at <a href="https://squoosh.app" target="_blank" rel="noopener">squoosh.app &#8599;</a> (free, in-browser, private) makes the upload cheaper and faster. animated GIFs lose their motion there, so upload those as they are.</p>
 
         <p class="muted" style="margin:0 0 4px;color:var(--hi)">1. THE REAL ANSWER: THE SDK</p>
         <p class="muted" style="margin:0 0 8px">writeRow into our feed table and it shows up on this board: db_root <span style="color:var(--fg)">iq6900-codein-feed-v1</span>, table <span style="color:var(--fg)">global-feed</span>, columns kind / body / who<span class="bighood hide">, network <span style="color:var(--fg)">robinhood</span></span>.</p>

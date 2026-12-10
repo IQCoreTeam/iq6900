@@ -50,6 +50,7 @@ async function mount(t, opts = {}) {
     imgUrl: sig => 'https://gateway.iqlabs.dev/img/' + sig, renderUrl: sig => 'https://gateway.iqlabs.dev/render/' + sig,
     market: { enrich: async () => [] }, hasOwnRpc: () => false,
     estimateCost: () => ({ sigs: 2, chunks: 1, total: 1, totalLabel: '0.0001 ETH' }),
+    estimateSeconds: () => 1,
     viewUrl: sig => `https://iqlabs.dev/?menu=${chain === 'evm' ? 'hoodin' : 'codein'}&post=${sig}`,
     readBoard: async () => { boards.push(chain); return { rows: [] }; },
     getSpeed: () => 'auto', recommendSpeed: () => 'light', connect: () => ({}),
