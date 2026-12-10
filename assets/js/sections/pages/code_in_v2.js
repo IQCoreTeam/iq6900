@@ -9,7 +9,7 @@
   const CAP_KB = 256; // solana: mainnet-measured on the default free RPC (publicnode): 32-512KB all landed with 0 rpc errors; 256KB ~51s is the wait we accept, above it recommend own RPC / SDK
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=73";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=74";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let bigAck = false;    // hoodin: user accepted the many-signatures flow
@@ -899,7 +899,6 @@
         }
         $("#ci2_progress").addClass("hide"); $("#ci2_done").removeClass("hide");
         $("#ci2_win").text("done.exe");
-        $("#ci2_sig").text((inscriptionChain === "evm" ? "tx: " : "sig: ") + res.sig.slice(0, 12) + "..." + res.sig.slice(-8));
         // a fresh image/text/ascii/file inscription can go straight to the launchpad
         const canLaunch = launchable(pay.kind, pay.body);
         $("#ci2_launch_after").toggleClass("hide", !canLaunch);

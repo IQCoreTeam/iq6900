@@ -52,7 +52,7 @@
 #ci2 .prog i{position:absolute;inset:0;width:0;background:repeating-linear-gradient(90deg,var(--fg90) 0 6px,transparent 6px 9px);transition:width .4s}
 #ci2 .prog span{position:absolute;inset:0;text-align:center;line-height:26px;font-size:11px;font-weight:700;color:var(--fg);text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000}
 #ci2 .btn:disabled{opacity:.4;cursor:not-allowed}
-#ci2 .rpcbox input,#ci2 .lock input,#ci2 .vlock input{flex:1;min-width:0;box-sizing:border-box;background:rgba(0,0,0,.35);color:var(--fg);border:1px solid var(--fg50);border-radius:4px;font:500 11px 'Kode Mono',monospace;padding:8px 10px}
+#ci2 .rpcbox input,#ci2 .lock input,#ci2 .vlock input,#ci2 .donebox input{flex:1;min-width:0;box-sizing:border-box;background:rgba(0,0,0,.35);color:var(--fg);border:1px solid var(--fg50);border-radius:4px;font:500 11px 'Kode Mono',monospace;padding:8px 10px}
 /* a hidden meter row: .meter div sets display:flex at higher specificity than
    .hide, so name the div explicitly to actually hide it (e.g. dev buy on hood) */
 #ci2 .meter div.hide{display:none}
@@ -104,6 +104,10 @@
 #ci2 #ci2_view_body .vtrack .t1{color:var(--hi);font:500 13px/1.4 'Kode Mono',monospace}
 #ci2 #ci2_view_body .vtrack .t2{opacity:.6;font:500 11px/1.4 'Kode Mono',monospace;margin-top:2px}
 #ci2 #ci2_view_body .vpre{margin:0;border:1px solid var(--fg35);border-radius:5px;padding:16px;min-height:90px;color:var(--hi);white-space:pre;overflow:auto;background:rgba(0,0,0,.3);font:500 12px/1.5 'Kode Mono',monospace}
+#ci2 .donebox{text-align:left;margin-top:18px}
+#ci2 .donebox label{display:block;margin:12px 2px 6px;font:500 10px 'Kode Mono',monospace;letter-spacing:.12em;opacity:.6}
+#ci2 .donebox .row{display:flex;gap:8px}
+#ci2 .donebox .btn{white-space:nowrap;text-decoration:none}
 #ci2 .lock{margin-top:12px;font:500 11px 'Kode Mono',monospace}
 #ci2 #ci2_lock_toggle{cursor:pointer;text-decoration:underline;opacity:.75}
 #ci2 #ci2_lock_toggle.on{opacity:1;color:var(--hi)}
@@ -263,17 +267,13 @@
         <!-- done -->
         <div id="ci2_done" class="hide" style="text-align:center;padding:14px 0">
           <div style="font:400 30px 'Zen Dots',monospace;color:var(--hi)">INSCRIBED.</div>
-          <p id="ci2_sig" class="muted" style="margin-top:12px"></p>
-          <label for="ci2_tx_id">Transaction ID</label>
-          <input id="ci2_tx_id" type="text" readonly style="width:100%;box-sizing:border-box;margin:8px 0" />
-          <button id="ci2_copy_tx" class="btn" type="button">COPY TRANSACTION ID</button>
-          <label for="ci2_share_link">Inscription link</label>
-          <input id="ci2_share_link" type="url" readonly style="width:100%;box-sizing:border-box;margin:8px 0" />
-          <div style="display:flex;gap:10px;justify-content:center">
-            <button id="ci2_copy_link" class="btn ghost" type="button">COPY LINK</button>
-            <a id="ci2_open_link" class="btn ghost" target="_blank" rel="noopener noreferrer">OPEN INSCRIPTION</a>
+          <div class="donebox">
+            <label for="ci2_tx_id">transaction id</label>
+            <div class="row"><input id="ci2_tx_id" type="text" readonly><button id="ci2_copy_tx" class="btn ghost" type="button">COPY</button></div>
+            <label for="ci2_share_link">inscription link</label>
+            <div class="row"><input id="ci2_share_link" type="url" readonly><button id="ci2_copy_link" class="btn ghost" type="button">COPY</button><a id="ci2_open_link" class="btn ghost" target="_blank" rel="noopener noreferrer">OPEN</a></div>
           </div>
-          <p id="ci2_link_status" class="muted" role="status">Keep the transaction ID and link for manual attachment recovery.</p>
+          <p id="ci2_link_status" class="muted" role="status" style="margin-top:14px">Keep the transaction ID and link for manual attachment recovery.</p>
           <p id="ci2_donenote" class="muted" style="margin-top:6px;opacity:.55">// the one-time account rent is paid once - your next inscriptions cost far less.</p>
           <p class="muted" style="margin-top:4px;opacity:.55">// your inscription is on chain now; the board can take a few minutes to catch up.</p>
           <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap">
