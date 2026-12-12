@@ -8,7 +8,7 @@
 
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=83";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=84";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let provider = null;   // phantom injected provider (solana only)
@@ -529,7 +529,7 @@
     // script execution); other files show a tag and download in the viewer.
     function renderThumb($th, obj) {
       const body = String(obj.body || "");
-      $th.removeClass("txt art lock");
+      $th.removeClass("txt art lock pdf");
       // A locked row shows the QUANTUM INSCRIBED card (the image Q posts): the
       // renderer at browser.iqlabs.dev stamps the ciphertext onto the template.
       // The card is square, the box is 16:9, so it is contained, not cropped.
@@ -558,6 +558,9 @@
       }
       if (obj.kind === "file") {
         const name = fileNameOf(body);
+        if (pdfBytesOf(body)) pdfCoverOf(obj.__txSignature || body.length + body.slice(-24), body).then((src) => {
+          if (src) $th.removeClass("txt").addClass("pdf").html($("<img>").attr({ src, alt: name || "pdf" }));
+        });
         const sub = /^data:\w+\/([\w.+-]+)/.exec(body);
         $th.addClass("txt").text(name ? "[ " + name + " ]"
           : (sub && sub[1] !== "octet-stream" ? "[ file: " + sub[1] + " ]" : "[ file ]"));
@@ -576,17 +579,42 @@
     // bytes go into a Blob typed application/pdf, so whatever the inscription
     // really contains is only ever parsed as a PDF, never as a web page.
     let pdfUrl = "";
-    function pdfUrlOf(body) {
-      if (pdfUrl) { URL.revokeObjectURL(pdfUrl); pdfUrl = ""; }
+    // The decoded bytes of a PDF data URL, or null for anything else.
+    function pdfBytesOf(body) {
       const at = body.indexOf(";base64,");
-      if (at < 0 || !/^data:application\/pdf[;,]/.test(body)) return "";
+      if (at < 0 || !/^data:application\/pdf[;,]/.test(body)) return null;
       try {
         const raw = atob(body.slice(at + 8));
         const bytes = new Uint8Array(raw.length);
         for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-        pdfUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      } catch (e) { /* not valid base64: the download button still works */ }
+        return bytes;
+      } catch (e) { return null; } // not valid base64: the download button still works
+    }
+    function pdfUrlOf(body) {
+      if (pdfUrl) { URL.revokeObjectURL(pdfUrl); pdfUrl = ""; }
+      const bytes = pdfBytesOf(body);
+      if (bytes) pdfUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       return pdfUrl;
+    }
+    // A board card shows a PDF's first page. pdf.js draws it to a canvas (it
+    // never runs the document's scripts) and is fetched only when a PDF card
+    // appears. One render per record; the card keeps its filename until then
+    // and if the render fails.
+    const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+    const pdfCovers = new Map();
+    function pdfCoverOf(key, body) {
+      if (!pdfCovers.has(key)) pdfCovers.set(key, (async () => {
+        const bytes = pdfBytesOf(body);
+        const lib = await import(PDFJS + "pdf.min.mjs");
+        lib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
+        const page = await (await lib.getDocument({ data: bytes, isEvalSupported: false }).promise).getPage(1);
+        const viewport = page.getViewport({ scale: 640 / page.getViewport({ scale: 1 }).width });
+        const canvas = document.createElement("canvas");
+        canvas.width = viewport.width; canvas.height = viewport.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+        return canvas.toDataURL("image/webp", 0.8);
+      })().catch(() => ""));
+      return pdfCovers.get(key);
     }
 
     // preloaded = the row we already have from a board card (avoids a re-fetch);
