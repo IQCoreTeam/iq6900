@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=18";
+    const templateUrl = "./html/sections/soltube.html?ver=19";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -359,14 +359,19 @@
       if (row) $("#stb_c_body").trigger("focus");
     }
     function comment(row) {
-      const owner = String(row.who || "");
-      const $who = WALLET.test(owner) ? $("<a target='_blank' rel='noopener noreferrer'>").attr("href", api.profileUrl(owner)) : $("<span>");
-      $who.text(short(owner));
-      if (WALLET.test(owner)) profileOf(owner).then((profile) => { if (profile.name) $who.text(profile.name); });
+      const owner = String(row.who || ""), known = WALLET.test(owner);
+      const $who = $("<span>").text(short(owner));
+      // the same avatar as a video card: initials, then the profile picture, opening profile.exe
+      const $avatar = $("<button type='button' class='av' aria-label='Open commenter profile' aria-haspopup='dialog'>").text(owner.slice(0, 2)).prop("disabled", !known).on("click", () => openProfile(owner));
+      if (known) profileOf(owner).then((profile) => {
+        if (profile.name) $who.text(profile.name);
+        face($avatar, owner, profile);
+      });
       return $("<div class='cmt'>").attr("data-sig", row.__txSignature)
-        .append($("<div class='chead'>").append($who).append(document.createTextNode(" · " + $.code_in_v2.relTime(row.__blockTime) + " ago")))
-        .append($("<div class='cbody'>").text(String(row.body)))
-        .append($("<button type='button' class='skip'>").text("reply").on("click", async () => { if (await connect()) setReply(row); }))
+        .append($("<div class='crowx'>").append($avatar).append($("<div class='ctext'>")
+          .append($("<div class='chead'>").append($who).append(document.createTextNode(" · " + $.code_in_v2.relTime(row.__blockTime) + " ago")))
+          .append($("<div class='cbody'>").text(String(row.body)))
+          .append($("<button type='button' class='skip'>").text("reply").on("click", async () => { if (await connect()) setReply(row); }))))
         .append("<div class='kids'></div>");
     }
     // Top-level comments newest first; an answer sits under the comment it
