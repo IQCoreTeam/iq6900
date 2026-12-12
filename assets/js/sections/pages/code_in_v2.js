@@ -8,7 +8,7 @@
 
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=82";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=83";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let provider = null;   // phantom injected provider (solana only)
@@ -572,6 +572,23 @@
       $th.addClass("txt").text(body.slice(0, 140)); // text wraps within the fixed-height box
     }
 
+    // A PDF shows inline through the browser's own sandboxed PDF viewer. The
+    // bytes go into a Blob typed application/pdf, so whatever the inscription
+    // really contains is only ever parsed as a PDF, never as a web page.
+    let pdfUrl = "";
+    function pdfUrlOf(body) {
+      if (pdfUrl) { URL.revokeObjectURL(pdfUrl); pdfUrl = ""; }
+      const at = body.indexOf(";base64,");
+      if (at < 0 || !/^data:application\/pdf[;,]/.test(body)) return "";
+      try {
+        const raw = atob(body.slice(at + 8));
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        pdfUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      } catch (e) { /* not valid base64: the download button still works */ }
+      return pdfUrl;
+    }
+
     // preloaded = the row we already have from a board card (avoids a re-fetch);
     // omitted for share links, where we only have the sig.
     async function openPost(sig, preloaded) {
@@ -603,6 +620,8 @@
         const name = fileNameOf(body);
         const $w = $("<div>").css("text-align", "center");
         if (name) $w.append($("<div>").addClass("muted").css("margin-bottom", "8px").text(name));
+        const pdf = pdfUrlOf(body);
+        if (pdf) $w.append($("<iframe>").addClass("vpdf").attr({ src: pdf, title: name || "pdf" }));
         $b.html($w.append($("<a>").attr({ href: body, download: name || "codein-file" }).addClass("btn").text("DOWNLOAD FILE")));
       }
       else if (obj.kind === "token") {

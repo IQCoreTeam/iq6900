@@ -56,6 +56,18 @@ for (const [mime, tag] of [['image/png', 'img'], ['audio/wav', 'audio'], ['appli
   });
 }
 
+test('a pdf shows inline from a blob typed as pdf, with the download kept', async (t) => {
+  const blobs = (w) => { w.URL.createObjectURL = () => 'blob:synthetic-pdf'; w.URL.revokeObjectURL = () => {}; };
+  const w = await viewer(t, { kind: 'file', body: 'data:application/pdf;name=a.pdf;base64,JVBERi0=' }, null, blobs);
+  const frame = w.document.querySelector('#ci2_view_body iframe.vpdf');
+  assert.ok(frame);
+  assert.match(frame.getAttribute('src'), /^blob:/);
+  assert.ok(w.document.querySelector('#ci2_view_body a[download="a.pdf"]'));
+  // a non-pdf file never gets a frame, whatever it claims to be
+  const html = await viewer(t, { kind: 'file', body: 'data:text/html;base64,PGI+' }, null, blobs);
+  assert.equal(html.document.querySelector('#ci2_view_body iframe'), null);
+});
+
 test('text inscriptions remain inert text', async (t) => {
   const body = '<script>window.injected=true</script>';
   const w = await viewer(t, { kind: 'text', body });
