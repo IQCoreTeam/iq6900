@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=17";
+    const templateUrl = "./html/sections/soltube.html?ver=18";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -118,6 +118,7 @@
     // Chunks the mp4 occupies on chain: its base64 data URL in 3600-char pieces.
     const chunksOf = (bytes) => Math.ceil((22 + Math.ceil(bytes / 3) * 4) / 3600);
     const muteIcon = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M2 6h2.5L8 3v10L4.5 10H2z"></path><path class="on" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.6a6 6 0 0 1 0 8.8"></path><path class="x" d="M10.5 6l4 4M14.5 6l-4 4"></path></svg>';
+    const heartIcon = '<svg class="heart" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 14 2.2 8.3a3.4 3.4 0 0 1 4.8-4.8L8 4.5l1-1a3.4 3.4 0 0 1 4.8 4.8z"></path></svg>';
     const playIcon = '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M10 6 L28 17 L10 28 Z" fill="none" stroke="#ff5a4e" stroke-width="2" stroke-linejoin="round"></path></svg>';
 
     // ---- feed ----
@@ -168,10 +169,12 @@
       paintLikes();
     }
     function paintLikes() {
-      $("#stb_grid [data-likes]").each(function () { const n = likeCount.get($(this).attr("data-likes")) || 0; $(this).text(" · " + n + (n === 1 ? " like" : " likes")); });
+      // a heart and a number; the heart is filled on what this wallet liked
+      const heart = ($el, src) => $el.toggleClass("on", liked.has(src)).html(heartIcon).append(document.createTextNode(" " + (likeCount.get(src) || 0)));
+      $("#stb_grid [data-likes]").each(function () { heart($(this), $(this).attr("data-likes")); });
       if (!watching) return;
-      const n = likeCount.get(watching.src) || 0, mine = liked.has(watching.src);
-      $("#stb_like").toggleClass("on", mine).attr("aria-pressed", String(mine)).text((mine ? "LIKED" : "LIKE") + " · " + n);
+      const mine = liked.has(watching.src);
+      heart($("#stb_like"), watching.src).attr({ "aria-pressed": String(mine), "aria-label": mine ? "Take back your like" : "Like this video" });
     }
 
     async function loadVideos(before) {
@@ -226,7 +229,7 @@
       const $text = $("<div style='min-width:0'>")
         .append(link().addClass("title").text(String(row.title || "untitled")))
         .append($("<div class='sub who'>").text(short(owner)))
-        .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + megabytes(Number(row.size) || 0)).append($("<span>").attr("data-likes", row.src)));
+        .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + megabytes(Number(row.size) || 0)).append(" · ").append($("<span class='likes'>").attr("data-likes", row.src)));
       const $avatar = $("<button type='button' class='av' aria-label='Open uploader profile' aria-haspopup='dialog'>").text(owner.slice(0, 2)).on("click", () => openProfile(owner));
       profileOf(owner).then((profile) => {
         if (profile.name) $text.find(".who").text(profile.name);
@@ -363,7 +366,7 @@
       return $("<div class='cmt'>").attr("data-sig", row.__txSignature)
         .append($("<div class='chead'>").append($who).append(document.createTextNode(" · " + $.code_in_v2.relTime(row.__blockTime) + " ago")))
         .append($("<div class='cbody'>").text(String(row.body)))
-        .append($("<button type='button' class='skip'>").text("reply").on("click", () => setReply(row)))
+        .append($("<button type='button' class='skip'>").text("reply").on("click", async () => { if (await connect()) setReply(row); }))
         .append("<div class='kids'></div>");
     }
     // Top-level comments newest first; an answer sits under the comment it

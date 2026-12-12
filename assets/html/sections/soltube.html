@@ -36,7 +36,10 @@
 #stb .tabs button{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:5px;border:0;background:none;color:var(--soft);font-size:12px;text-align:left;white-space:pre}
 #stb .tabs button.on{background:rgba(232,228,214,.12);color:#fff;font-weight:700}
 #stb #stb_sort{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-#stb #stb_like.on{background:var(--fg);color:#1b1a17!important}
+#stb .heart{fill:none;vertical-align:-2px}
+#stb .on > .heart{fill:currentColor}
+#stb #stb_like{gap:8px;font-size:13px}
+#stb #stb_like.on,#stb .likes.on{color:var(--red)!important}
 #stb .cmts{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
 #stb .cmts .field{min-height:0;resize:vertical;box-sizing:border-box}
 #stb .cmts .crow{display:flex;align-items:center;gap:12px}
@@ -407,7 +410,7 @@
       <div class="vmeta" id="stb_v_meta"></div>
     </div>
     <div class="acts">
-      <button class="btn ghost" id="stb_like" type="button" aria-pressed="false">LIKE</button>
+      <button class="btn ghost" id="stb_like" type="button" aria-pressed="false" aria-label="Like this video"></button>
       <button class="btn" id="stb_share" type="button">SHARE TO X</button>
       <button class="btn ghost" id="stb_copy" type="button">COPY LINK</button>
       <button class="btn ghost" id="stb_scan" type="button">SOLSCAN</button>
