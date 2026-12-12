@@ -2,6 +2,7 @@
 // tables. Every surface (board reads, inscribe writes, the one-time setup)
 // derives its PDAs from here, so a table can never drift between callers.
 import { contract, utils } from "@iqlabs-official/solana-sdk";
+import { PublicKey } from "@solana/web3.js";
 
 export const DB_ROOT_LABEL = "iq6900-codein-feed-v1";
 export const FEED_LABEL = "global-feed";
@@ -21,3 +22,13 @@ export const dbRootPda = contract.getDbRootPda(dbRootSeed, programId);
 export const feedTablePda = contract.getTablePda(dbRootPda, feedSeed, programId);
 export const soltubeSeed = utils.toSeedBytes(SOLTUBE_LABEL);
 export const soltubeTablePda = contract.getTablePda(dbRootPda, soltubeSeed, programId);
+
+// SolTube comments: one table for every video. A comment's tx also carries the
+// video's anchor, an address derived here and never created, so one video's
+// comments list by that address (the way BlockChan lists a board's feed).
+export const COMMENTS_LABEL = "soltube-comments";
+export const COMMENTS_COLUMNS = ["video", "body", "parent", "who"];
+export const commentsSeed = utils.toSeedBytes(COMMENTS_LABEL);
+export const commentsTablePda = contract.getTablePda(dbRootPda, commentsSeed, programId);
+export const commentAnchor = (src) => PublicKey.findProgramAddressSync(
+  [new TextEncoder().encode(COMMENTS_LABEL), programId.toBytes(), dbRootPda.toBytes(), utils.toSeedBytes(src)], programId)[0];

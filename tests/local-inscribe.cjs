@@ -47,7 +47,7 @@ async function main() {
     const imported = {
       '@iqlabs-official/solana-sdk': sdk,
       '@solana/web3.js': web3,
-      './feed.js': { dbRootSeed, feedSeed, programId },
+      './feed.js?v=2': { dbRootSeed, feedSeed, programId },
     };
     const module = new vm.SourceTextModule(fs.readFileSync(path.join(sources, 'inscribe.js'), 'utf8'), { context });
     await module.link((name) => {

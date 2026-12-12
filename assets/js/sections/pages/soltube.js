@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=16";
+    const templateUrl = "./html/sections/soltube.html?ver=17";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -13,6 +13,12 @@
     let provider = null;   // its wallet provider
     let burner = null;     // derived once per wallet
     let tab = "all";       // "all" | "mine"
+    let sort = "popular";  // "popular" | "latest", for the all-videos tab
+    const likeCount = new Map(); // video src -> likes
+    const liked = new Set();     // srcs the connected wallet liked
+    let replyTo = null;    // the comment row being answered
+    let commentCursor = null;
+    const WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
     let cursor = null;     // gateway cursor for the next page of all videos
     let loading = false;
     let feedGen = 0;       // a fresh load supersedes in-flight ones
@@ -47,6 +53,13 @@
       $("#stb_upload_open").on("click", openUpload);
       $("#stb_tab_all").on("click", () => switchTab("all"));
       $("#stb_tab_mine").on("click", () => switchTab("mine"));
+      $("#stb_sort_popular").on("click", () => switchSort("popular"));
+      $("#stb_sort_latest").on("click", () => switchSort("latest"));
+      $("#stb_like").on("click", toggleLike);
+      $("#stb_c_post").on("click", sendComment);
+      $("#stb_c_reply_x").on("click", () => setReply(null));
+      $("#stb_c_more").on("click", () => loadComments(commentCursor));
+      $("#stb_c_note").on("click", "button", withdraw);
       $(window).off("scroll.stb").on("scroll.stb", () => {
         if (!document.getElementById("stb")) { $(window).off("scroll.stb"); return; }
         if (tab === "all" && cursor && window.innerHeight + window.scrollY > document.body.scrollHeight - 600) loadVideos(cursor);
@@ -123,6 +136,44 @@
         .then((address) => { if (address && tab === "mine") loadVideos(); });
     }
 
+    function switchSort(next) {
+      sort = next;
+      $("#stb_sort_popular").toggleClass("on", sort === "popular").text((sort === "popular" ? "> " : "  ") + "popular");
+      $("#stb_sort_latest").toggleClass("on", sort === "latest").text((sort === "latest" ? "> " : "  ") + "latest");
+      if (tab === "all") loadVideos();
+    }
+    // Popular order needs every video, since likes are not on chain: the whole
+    // table is read (capped) and sorted here. Latest order stays paged.
+    async function everyVideo(gen) {
+      const rows = [];
+      let before;
+      do {
+        const page = await api.readVideos(24, before); // the same page size as the latest view, so both read one gateway cache
+        if (gen !== feedGen) return null;
+        rows.push(...page.rows);
+        before = page.nextCursor;
+      } while (before && rows.length < 1000);
+      return { rows, nextCursor: null };
+    }
+    // Like counts for these videos, and which the connected wallet liked. A
+    // counter that cannot be reached leaves the counts as they were.
+    async function pullLikes(srcs) {
+      try {
+        for (let i = 0; i < srcs.length; i += 200) {
+          const out = await api.readLikes(srcs.slice(i, i + 200), who);
+          srcs.slice(i, i + 200).forEach((src) => { likeCount.set(src, out.likes[src] || 0); liked.delete(src); });
+          out.liked.forEach((src) => liked.add(src));
+        }
+      } catch (e) { /* likes are extra: the videos still show */ }
+      paintLikes();
+    }
+    function paintLikes() {
+      $("#stb_grid [data-likes]").each(function () { const n = likeCount.get($(this).attr("data-likes")) || 0; $(this).text(" · " + n + (n === 1 ? " like" : " likes")); });
+      if (!watching) return;
+      const n = likeCount.get(watching.src) || 0, mine = liked.has(watching.src);
+      $("#stb_like").toggleClass("on", mine).attr("aria-pressed", String(mine)).text((mine ? "LIKED" : "LIKE") + " · " + n);
+    }
+
     async function loadVideos(before) {
       if (loading && before) return;
       const gen = before ? feedGen : ++feedGen;
@@ -136,7 +187,8 @@
       $("#stb_status").toggleClass("hide", !before).find(".ticker").removeClass("hide");
       $("#stb_status_text").text("loading more videos...");
       let page;
-      try { page = tab === "mine" ? await api.readMyVideos(who) : await api.readVideos(24, before); }
+      const popular = tab === "all" && sort === "popular";
+      try { page = tab === "mine" ? await api.readMyVideos(who) : popular ? await everyVideo(gen) : await api.readVideos(24, before); }
       catch (e) { page = null; }
       if (gen !== feedGen) return;
       loading = false;
@@ -144,7 +196,15 @@
       $("#stb_status").removeClass("hide");
       if (!page) { $("#stb_status .ticker").addClass("hide"); $("#stb_status_text").text("could not load videos. refresh to retry."); return; }
       const rows = page.rows.filter((row) => row && SIG.test(String(row.src)) && row.__txSignature);
+      const likesRead = pullLikes(rows.map((row) => row.src));
+      if (popular) {
+        await likesRead;
+        if (gen !== feedGen) return;
+        // most liked first; equal likes, newest first
+        rows.sort((a, b) => (likeCount.get(b.src) || 0) - (likeCount.get(a.src) || 0) || (b.__blockTime || 0) - (a.__blockTime || 0));
+      }
       rows.forEach((row) => $("#stb_grid").append(card(row)));
+      paintLikes();
       cursor = tab === "all" ? page.nextCursor : null;
       const empty = !$("#stb_grid").children().length;
       $("#stb_status").toggleClass("hide", !cursor && !empty).find(".ticker").toggleClass("hide", empty);
@@ -166,7 +226,7 @@
       const $text = $("<div style='min-width:0'>")
         .append(link().addClass("title").text(String(row.title || "untitled")))
         .append($("<div class='sub who'>").text(short(owner)))
-        .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + megabytes(Number(row.size) || 0)));
+        .append($("<div class='sub'>").text($.code_in_v2.relTime(row.__blockTime) + " ago · " + megabytes(Number(row.size) || 0)).append($("<span>").attr("data-likes", row.src)));
       const $avatar = $("<button type='button' class='av' aria-label='Open uploader profile' aria-haspopup='dialog'>").text(owner.slice(0, 2)).on("click", () => openProfile(owner));
       profileOf(owner).then((profile) => {
         if (profile.name) $text.find(".who").text(profile.name);
@@ -259,6 +319,11 @@
         (refunded === undefined ? $.code_in_v2.relTime(watching.__blockTime) + " ago" : "just now"));
       $("#stb_profile").attr("href", api.profileUrl(owner));
       ownerControls();
+      paintLikes();
+      pullLikes([watching.src]);
+      setReply(null);
+      $("#stb_c_body").val("");
+      loadComments();
       $("#stb_won, #stb_won_note").toggleClass("hide", refunded === undefined);
       $("#stb_won_refund").text(refunded ? sol(refunded) + " went back to your wallet." : "");
       try { const url = new URL(window.location.href); url.searchParams.set("v", sig); history.replaceState(history.state, "", url); } catch (e) {}
@@ -269,6 +334,87 @@
       video.pause(); video.removeAttribute("src"); video.load();
       try { const url = new URL(window.location.href); url.searchParams.delete("v"); history.replaceState(history.state, "", url); } catch (e) {}
     }
+    // ---- likes and comments ----
+    const signBytes = async (bytes) => { const out = await provider.signMessage(bytes, "utf8"); return out.signature || out; };
+    async function toggleLike() {
+      const video = watching;
+      if (!video || !await connect()) return;
+      await pullLikes([video.src]); // this wallet's own like, now that there is a wallet
+      const on = !liked.has(video.src);
+      $("#stb_like").prop("disabled", true);
+      try {
+        const out = await api.setLike(video.src, on, who, signBytes);
+        likeCount.set(video.src, out.likes);
+        if (out.liked) liked.add(video.src); else liked.delete(video.src);
+      } catch (e) { alert(String((e && e.message) || e)); }
+      $("#stb_like").prop("disabled", false);
+      paintLikes();
+    }
+    function setReply(row) {
+      replyTo = row;
+      $("#stb_c_reply").toggleClass("hide", !row).find("span").text(row ? short(String(row.who || "")) : "");
+      if (row) $("#stb_c_body").trigger("focus");
+    }
+    function comment(row) {
+      const owner = String(row.who || "");
+      const $who = WALLET.test(owner) ? $("<a target='_blank' rel='noopener noreferrer'>").attr("href", api.profileUrl(owner)) : $("<span>");
+      $who.text(short(owner));
+      if (WALLET.test(owner)) profileOf(owner).then((profile) => { if (profile.name) $who.text(profile.name); });
+      return $("<div class='cmt'>").attr("data-sig", row.__txSignature)
+        .append($("<div class='chead'>").append($who).append(document.createTextNode(" · " + $.code_in_v2.relTime(row.__blockTime) + " ago")))
+        .append($("<div class='cbody'>").text(String(row.body)))
+        .append($("<button type='button' class='skip'>").text("reply").on("click", () => setReply(row)))
+        .append("<div class='kids'></div>");
+    }
+    // Top-level comments newest first; an answer sits under the comment it
+    // answers when that one is on the page, oldest answer first.
+    function place(rows) {
+      const $list = $("#stb_c_list");
+      rows.filter((row) => !row.parent).forEach((row) => $list.append(comment(row)));
+      rows.filter((row) => row.parent).reverse().forEach((row) => {
+        const $parent = $list.find(".cmt").filter(function () { return $(this).attr("data-sig") === row.parent; }).first();
+        ($parent.length ? $parent.children(".kids") : $list).append(comment(row));
+      });
+    }
+    async function loadComments(before) {
+      const video = watching;
+      if (!before) $("#stb_c_list").html("<div class='empty'>loading comments...</div>");
+      const page = await api.readComments(video.src, 50, before).catch(() => null);
+      if (watching !== video) return;
+      if (!before) $("#stb_c_list").empty();
+      if (!page) { $("#stb_c_list").append("<div class='empty'>could not load comments.</div>"); return; }
+      place(page.rows.filter((row) => row.__txSignature));
+      commentCursor = page.nextCursor;
+      $("#stb_c_more").toggleClass("hide", !commentCursor);
+      if (!$("#stb_c_list").children().length) $("#stb_c_list").append("<div class='empty'>no comments yet.</div>");
+    }
+    async function sendComment() {
+      const video = watching, body = String($("#stb_c_body").val()).trim();
+      if (!video || !body) return;
+      const keys = await signer();
+      if (!keys) return;
+      $("#stb_c_post").prop("disabled", true).text("INSCRIBING...");
+      try {
+        const out = await api.postComment({ connection: api.connect(), wallet: keys.wallet, burner: keys.burner, src: video.src, body, parent: replyTo ? replyTo.__txSignature : "" });
+        if (watching === video) {
+          $("#stb_c_list .empty").remove();
+          const $new = comment({ ...out.row, __txSignature: out.sig, __blockTime: Math.floor(Date.now() / 1000) });
+          const $parent = $("#stb_c_list .cmt").filter(function () { return $(this).attr("data-sig") === out.row.parent; }).first();
+          if ($parent.length) $parent.children(".kids").append($new); else $("#stb_c_list").prepend($new);
+          $("#stb_c_body").val(""); setReply(null);
+        }
+      } catch (e) { alert(String((e && e.message) || e)); }
+      $("#stb_c_post").prop("disabled", false).text("COMMENT");
+      const left = await api.connect().getBalance(keys.burner.publicKey).catch(() => 0);
+      $("#stb_c_note").text("// your comment key holds " + sol(left) + ". ").append(left ? $("<button type='button' class='skip'>").text("withdraw") : "");
+    }
+    async function withdraw() {
+      const keys = await signer();
+      if (!keys) return;
+      const back = await api.sweep(api.connect(), keys.burner, keys.wallet.publicKey).catch(() => 0);
+      $("#stb_c_note").text("// " + sol(back) + " went back to your wallet.");
+    }
+
     function togglePlay() { const video = $("#stb_video")[0]; if (video.paused) video.play(); else video.pause(); }
     function onTime() {
       const video = this;

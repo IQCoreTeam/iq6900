@@ -19,11 +19,11 @@ async function loadSoltube(calls, stored = {}) {
       constants: { CODE_ACCOUNT_SPACE: 4215, USER_INVENTORY_SPACE: 4213 },
       writer: { codeIn: async (input, data, filename, method, filetype) => { calls.push(['codeIn', data, filetype]); return 'video-signature'; } },
     },
-    './feed.js': { soltubeSeed: 'soltube-seed' },
-    './inscribe.js?v=11': {
+    './feed.js?v=2': { soltubeSeed: 'soltube-seed', commentsSeed: 'comments-seed', commentAnchor: (src) => 'anchor:' + src },
+    './inscribe.js?v=12': {
       topUp: async (connection, wallet, burner, target) => { calls.push(['topUp', target]); },
       sweep: async () => { calls.push(['sweep']); return 0; },
-      writeFeedRow: async ({ tableSeed, row }) => { calls.push(['row', tableSeed, JSON.parse(row)]); return 'row-signature'; },
+      writeFeedRow: async ({ tableSeed, row, anchors }) => { calls.push(['row', tableSeed, JSON.parse(row), anchors]); return 'row-signature'; },
     },
   };
   const module = source('soltube.js');
@@ -55,7 +55,7 @@ test('an upload funds once, inscribes the video, then lists it by its signature'
   assert.deepEqual({ ...result }, { sig: 'row-signature', src: 'video-signature', refunded: 0 }); // spread: the result comes from the vm realm
   assert.deepEqual(calls.map((c) => c[0]), ['topUp', 'codeIn', 'row', 'sweep']);
   assert.deepEqual(calls[1].slice(1), [upload.video, 'video/mp4']);
-  assert.deepEqual(calls[2].slice(1), ['soltube-seed', { src: 'video-signature', ...upload.card, who: 'owner' }]);
+  assert.deepEqual(calls[2].slice(1, 3), ['soltube-seed', { src: 'video-signature', ...upload.card, who: 'owner' }]);
   // The row is sized with an 88-char placeholder signature; the budget covers both writes.
   const rowBytes = JSON.stringify({ src: '1'.repeat(88), ...upload.card, who: 'owner' }).length;
   assert.equal(calls[0][1], videoBudget(upload.video.length, rowBytes, 3000).total);
@@ -105,4 +105,18 @@ test('the budget splits what is spent from what comes back', async () => {
   assert.equal(budget.fee, 5000000 + 3000000);
   assert.equal(budget.accountRent, 69307680);
   assert.equal(budget.network + budget.fee + budget.accountRent + budget.buffer, budget.total);
+});
+
+test('a comment lists under its video and tops the burner up only when it runs dry', async () => {
+  const calls = [];
+  const { postComment } = await loadSoltube(calls, {});
+  const comment = (balance) => postComment({ ...upload, connection: { ...upload.connection, getBalance: async () => balance }, src: 'video-signature', body: 'nice', parent: '' });
+  const out = await comment(0);
+  assert.deepEqual({ sig: out.sig, row: { ...out.row } }, { sig: 'row-signature', row: { video: 'video-signature', body: 'nice', parent: '', who: 'owner' } });
+  assert.deepEqual(calls.map((c) => c[0]), ['topUp', 'row']);
+  assert.equal(calls[0][1], 20_000_000); // an empty burner is filled for the comments after this one too
+  assert.deepEqual([calls[1][1], calls[1][2], [...calls[1][3]]], ['comments-seed', { video: 'video-signature', body: 'nice', parent: '', who: 'owner' }, ['anchor:video-signature']]); // spread: the array comes from the vm realm
+  calls.length = 0;
+  await comment(20_000_000);
+  assert.deepEqual(calls.map((c) => c[0]), ['row']); // a funded burner: no wallet popup
 });

@@ -35,6 +35,20 @@
 #stb .tabs{display:flex;flex-direction:column;gap:2px;font-size:12px}
 #stb .tabs button{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:5px;border:0;background:none;color:var(--soft);font-size:12px;text-align:left;white-space:pre}
 #stb .tabs button.on{background:rgba(232,228,214,.12);color:#fff;font-weight:700}
+#stb #stb_sort{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+#stb #stb_like.on{background:var(--fg);color:#1b1a17!important}
+#stb .cmts{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+#stb .cmts .field{min-height:0;resize:vertical;box-sizing:border-box}
+#stb .cmts .crow{display:flex;align-items:center;gap:12px}
+#stb .cmts .crow .note{flex:1;margin:0}
+#stb .cmts .creply{font-size:11px;color:var(--mute)}
+#stb .cmt{padding:10px 0;border-top:1px solid rgba(232,228,214,.15);font-size:12px;line-height:1.6}
+#stb .cmt .chead{font-size:11px;color:var(--mute)}
+#stb .cmt .chead a{color:var(--soft);text-decoration:none}
+#stb .cmt .cbody{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0}
+#stb .cmt .skip{min-height:28px}
+#stb .cmt .kids{margin-left:18px}
+#stb .cmts .empty{font-size:11px;color:var(--mute);padding:6px 0}
 #stb .feed{flex:999 1 560px;min-width:0}
 #stb #stb_grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:26px 16px}
 #stb .card{position:relative;min-width:0;color:var(--fg)}
@@ -219,6 +233,10 @@
         <button id="stb_tab_all" type="button" class="on">&gt; all videos</button>
         <button id="stb_tab_mine" type="button">  my videos</button>
       </div>
+      <div class="tabs" id="stb_sort" role="group" aria-label="Sort videos">
+        <button id="stb_sort_popular" type="button" class="on">&gt; popular</button>
+        <button id="stb_sort_latest" type="button">  latest</button>
+      </div>
     </aside>
 
     <main class="feed">
@@ -389,6 +407,7 @@
       <div class="vmeta" id="stb_v_meta"></div>
     </div>
     <div class="acts">
+      <button class="btn ghost" id="stb_like" type="button" aria-pressed="false">LIKE</button>
       <button class="btn" id="stb_share" type="button">SHARE TO X</button>
       <button class="btn ghost" id="stb_copy" type="button">COPY LINK</button>
       <button class="btn ghost" id="stb_scan" type="button">SOLSCAN</button>
@@ -397,6 +416,17 @@
       <a class="btn ghost hide" id="stb_token" target="_blank" rel="noopener noreferrer">MAKE IT A TOKEN</a>
       <a class="btn ghost hide" id="stb_nft" target="_blank" rel="noopener noreferrer">MINT AS NFT</a>
     </div>
+    <section class="cmts" aria-label="Comments">
+      <div class="lab">COMMENTS</div>
+      <div class="creply hide" id="stb_c_reply">replying to <span></span> <button type="button" class="skip" id="stb_c_reply_x">cancel</button></div>
+      <textarea class="field" id="stb_c_body" rows="2" maxlength="1000" placeholder="write a comment. it is inscribed on chain and cannot be removed."></textarea>
+      <div class="crow">
+        <span class="note dim" id="stb_c_note">// 0.001 SOL per comment, paid from a key this browser keeps for you.</span>
+        <button class="btn" id="stb_c_post" type="button">COMMENT</button>
+      </div>
+      <div id="stb_c_list"></div>
+      <button type="button" class="skip hide" id="stb_c_more">older comments</button>
+    </section>
     <p class="note dim hide" id="stb_won_note">// your video is on chain now. the feed can take a few minutes to list it. this link works right away.</p>
   </div>
 </dialog>

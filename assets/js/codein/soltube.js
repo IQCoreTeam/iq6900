@@ -4,9 +4,9 @@
 // /media/{sig}), then a small row in the soltube table lists it. The bytes stay
 // out of the table so listing videos never downloads them.
 import { writer } from "@iqlabs-official/solana-sdk";
-import { soltubeSeed } from "./feed.js";
+import { soltubeSeed, commentsSeed, commentAnchor } from "./feed.js?v=2";
 import { estimateCost, estimateSeconds, getAccountRent } from "./cost.js?v=7";
-import { topUp, sweep, writeFeedRow } from "./inscribe.js?v=11";
+import { topUp, sweep, writeFeedRow } from "./inscribe.js?v=12";
 
 // The landed video of an unfinished upload. A retry of the same file skips
 // straight to the row instead of paying for the bytes twice.
@@ -68,4 +68,21 @@ export async function uploadVideo({ connection, wallet, burner, video, card, spe
   onStage("refund");
   const refunded = await sweep(connection, burner, wallet.publicKey).catch((e) => { console.warn("[soltube] sweep skipped:", e && e.message); return 0; });
   return { sig, src, refunded };
+}
+
+// What the burner is topped up to when it cannot pay for a comment, so the
+// comments after it need no wallet popup. It stays the user's: any upload or
+// inscription sweeps the burner back, and so does the withdraw link.
+const COMMENT_FLOAT = 20_000_000;
+
+// One comment on the video whose inscription is `src`; `parent` is the
+// signature of the comment it answers, "" for a top-level one. Returns
+// { sig, row } with the row as written.
+export async function postComment({ connection, wallet, burner, src, body, parent }) {
+  const row = { video: src, body, parent, who: wallet.publicKey.toBase58() };
+  const text = JSON.stringify(row);
+  const cost = estimateCost(size(text), { accountRent: await getAccountRent(connection, burner.publicKey) }).total;
+  if (await connection.getBalance(burner.publicKey) < cost) await topUp(connection, wallet, burner.publicKey, Math.max(cost, COMMENT_FLOAT));
+  const sig = await writeFeedRow({ connection, burner, tableSeed: commentsSeed, row: text, owner: wallet.publicKey, anchors: [commentAnchor(src)] });
+  return { sig, row };
 }

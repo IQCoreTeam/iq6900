@@ -6,7 +6,7 @@
 // Leftover is swept back to the user.
 import { contract, writer } from "@iqlabs-official/solana-sdk";
 import { SystemProgram, Transaction } from "@solana/web3.js";
-import { dbRootSeed, feedSeed, programId } from "./feed.js";
+import { dbRootSeed, feedSeed, programId } from "./feed.js?v=2";
 import { estimateCost, getAccountRent } from "./cost.js?v=7";
 
 const TX_FEE = 5000;
@@ -58,9 +58,10 @@ export async function inscribe({ connection, wallet, burner, kind, body, speed, 
 // referencing owner's inventory PDA". inscribe() funds + sweeps around it with
 // a retry; a SolTube upload funds once for two writes and calls it directly.
 // Returns the tx sig.
-export async function writeFeedRow({ connection, burner, tableSeed, row, owner, speed, onProgress }) {
+// `anchors` are further addresses the row lists under (a video's comments).
+export async function writeFeedRow({ connection, burner, tableSeed, row, owner, anchors = [], speed, onProgress }) {
   const userInvPda = contract.getUserInventoryPda(owner, programId);
-  return writer.writeRow(connection, burner, dbRootSeed, tableSeed, row, false, [userInvPda], { speed, onProgress });
+  return writer.writeRow(connection, burner, dbRootSeed, tableSeed, row, false, [userInvPda, ...anchors], { speed, onProgress });
 }
 
 // A PLAIN code-in write - no table, no board row, no inventory reference.

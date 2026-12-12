@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { Connection, Keypair, Transaction, sendAndConfirmTransaction, SystemProgram } from "@solana/web3.js";
 import { contract, writer, setRpcUrl } from "@iqlabs-official/solana-sdk";
-import { dbRootSeed, dbRootPda, ID_COL, feedSeed, feedTablePda, FEED_LABEL, FEED_COLUMNS, soltubeSeed, soltubeTablePda, SOLTUBE_LABEL, SOLTUBE_COLUMNS } from "../feed.js";
+import { dbRootSeed, dbRootPda, ID_COL, feedSeed, feedTablePda, FEED_LABEL, FEED_COLUMNS, soltubeSeed, soltubeTablePda, SOLTUBE_LABEL, SOLTUBE_COLUMNS, commentsSeed, commentsTablePda, COMMENTS_LABEL, COMMENTS_COLUMNS } from "../feed.js";
 
 const RPC = process.env.RPC || "https://api.devnet.solana.com";
 const owner = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(process.argv[2], "utf8"))));
@@ -25,6 +25,7 @@ if (!(await connection.getAccountInfo(dbRootPda))) {
 for (const [seed, pda, label, columns] of [
   [feedSeed, feedTablePda, FEED_LABEL, FEED_COLUMNS],
   [soltubeSeed, soltubeTablePda, SOLTUBE_LABEL, SOLTUBE_COLUMNS],
+  [commentsSeed, commentsTablePda, COMMENTS_LABEL, COMMENTS_COLUMNS],
 ]) {
   if (await connection.getAccountInfo(pda)) { console.log(label, "table exists", pda.toBase58()); continue; }
   const sig = await writer.createTable(connection, owner, dbRootSeed, seed, label, columns, ID_COL, [], undefined, []);

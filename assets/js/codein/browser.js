@@ -8,9 +8,10 @@ import { setRpcUrl, reader, contract } from "@iqlabs-official/solana-sdk";
 import { deriveBurner } from "./burner.js";
 import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=1";
 import { estimateCost, estimateSeconds } from "./cost.js?v=7";
-import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=11";
-import { uploadVideo, quoteVideo } from "./soltube.js?v=2";
-import { feedTablePda, soltubeTablePda, programId } from "./feed.js";
+import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=12";
+import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=3";
+import { readLikes, setLike } from "./likes.js?v=1";
+import { feedTablePda, soltubeTablePda, commentsTablePda, commentAnchor, programId } from "./feed.js?v=2";
 import { toAscii } from "./ascii.js?v=1";
 import { notifyGateways } from "./gateway_notify.js?v=1";
 
@@ -198,6 +199,21 @@ window.iqCodein = {
   },
   // One video's list row by its tx signature, for a watch link.
   readVideo: (sig) => sliceRow(soltubeTable, sig).catch(() => null),
+  // One page of a video's comments, newest first, read by the video's anchor.
+  // Anyone can put that address in any tx, so only comment rows naming this
+  // video are kept.
+  readComments: async (src, limit = 50, before) => {
+    const page = await readRows(commentAnchor(src), limit, before);
+    return { rows: page.rows.filter((row) => row && row.video === src && typeof row.body === "string"), nextCursor: page.nextCursor };
+  },
+  // Writes a comment and tells the gateway about it under both addresses it
+  // lists by (the table and the video's anchor).
+  postComment: async (args) => {
+    const out = await postComment(args);
+    for (const address of [commentsTablePda, commentAnchor(args.src)]) window.iqCodein.notify(out.sig, out.row, address.toBase58());
+    return out;
+  },
+  readLikes, setLike,
   watchUrl: (sig) => {
     const url = new URL(window.location.pathname, window.location.origin);
     url.searchParams.set("menu", "soltube");
