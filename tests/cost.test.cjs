@@ -32,7 +32,7 @@ for (const scenario of ['fresh', 'legacy', 'initialized', 'foreign-owner']) {
     const quoted = await getAccountRent(connection, 'synthetic');
     const expected = scenario === 'fresh' ? 69307680 : scenario === 'legacy' ? (4215 - 1019 + 4213 - 1017) * 6960 : 0;
     assert.equal(quoted, expected);
-    assert.equal(estimateCost(45600, { accountRent: quoted }).rent, 1545120 + expected);
+    assert.equal(estimateCost(45600, { accountRent: quoted }).rent, 1211040 + expected);
   });
 }
 
@@ -49,6 +49,17 @@ test('upstream method fees and retry reserve coexist with quoted account rent', 
  for(const [bytes,fee] of [[100,1000000],[3400,3000000],[7200,3000000],[36000,5000000]]) {
   const c=estimateCost(bytes,{accountRent:0});
   assert.equal(c.codeInFee,fee);
-  assert.equal(c.total-c.network-c.codeInFee-c.rent,10900000);
+  assert.equal(c.total-c.network-c.codeInFee-c.rent,10000000+890880); // retry margin + the rent floor at the default rate
  }
+});
+
+test('budgets follow the rent rate read from the chain', async () => {
+  const { estimateCost, syncRent, rentFloor } = await costs();
+  const before = estimateCost(45600);
+  assert.equal(before.rent, 1211040 + 69307680); // the rate assumed until the chain is read
+  await syncRent({ getMinimumBalanceForRentExemption: async (bytes) => (bytes + 128) * 2575 });
+  assert.equal(rentFloor(), 329600);
+  const after = estimateCost(45600);
+  assert.equal(after.rent, (46 + 128) * 2575 + (4215 + 4213 + 1146 + 3 * 128) * 2575);
+  assert.equal(before.total - after.total, (46 + 4215 + 4213 + 1146 + 5 * 128) * (6960 - 2575)); // only rent moved
 });

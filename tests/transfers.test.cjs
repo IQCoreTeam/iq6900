@@ -15,7 +15,7 @@ async function loadTransfers(writer) {
     '@iqlabs-official/solana-sdk': { contract: { getUserInventoryPda: () => 'inventory' }, writer },
     '@solana/web3.js': { SystemProgram: { transfer: (args) => args }, Transaction },
     './feed.js?v=2': { dbRootSeed: 'synthetic-root', feedSeed: 'synthetic-feed', programId: 'synthetic-program' },
-    './cost.js?v=7': { estimateCost: () => ({ total: 1000000 }), getAccountRent: async () => 0 },
+    './cost.js?v=8': { estimateCost: () => ({ total: 1000000 }), getAccountRent: async () => 0, rentFloor: () => 890880 },
   };
   const module = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../assets/js/codein/inscribe.js'), 'utf8'), { context });
   await module.link((name) => {

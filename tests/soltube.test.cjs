@@ -20,7 +20,7 @@ async function loadSoltube(calls, stored = {}) {
       writer: { codeIn: async (input, data, filename, method, filetype) => { calls.push(['codeIn', data, filetype]); return 'video-signature'; } },
     },
     './feed.js?v=2': { soltubeSeed: 'soltube-seed', commentsSeed: 'comments-seed', commentAnchor: (src) => 'anchor:' + src },
-    './inscribe.js?v=12': {
+    './inscribe.js?v=13': {
       topUp: async (connection, wallet, burner, target) => { calls.push(['topUp', target]); },
       sweep: async () => { calls.push(['sweep']); return 0; },
       writeFeedRow: async ({ tableSeed, row, anchors }) => { calls.push(['row', tableSeed, JSON.parse(row), anchors]); return 'row-signature'; },
@@ -28,7 +28,7 @@ async function loadSoltube(calls, stored = {}) {
   };
   const module = source('soltube.js');
   await module.link((name) => {
-    if (name === './cost.js?v=7') return source('cost.js');
+    if (name === './cost.js?v=8') return source('cost.js');
     const values = imports[name];
     assert.ok(values, `unexpected import: ${name}`);
     return new vm.SyntheticModule(Object.keys(values), function () {
@@ -101,7 +101,7 @@ test('the budget splits what is spent from what comes back', async () => {
   assert.equal(budget.seconds, Math.ceil((6 * 1024 * 1024 + 20000) / 1024 * 0.2));
   // 6 MB = 1748 chunks: a fee per chunk and the session account, plus the 6-chunk list row.
   assert.equal(budget.chunks, 1748);
-  assert.equal(budget.network, (1748 + 2) * 5000 + 1545120 + (6 + 2) * 5000);
+  assert.equal(budget.network, (1748 + 2) * 5000 + 1211040 + (6 + 2) * 5000);
   assert.equal(budget.fee, 5000000 + 3000000);
   assert.equal(budget.accountRent, 69307680);
   assert.equal(budget.network + budget.fee + budget.accountRent + budget.buffer, budget.total);

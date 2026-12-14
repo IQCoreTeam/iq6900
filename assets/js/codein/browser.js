@@ -7,9 +7,9 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { setRpcUrl, reader, contract } from "@iqlabs-official/solana-sdk";
 import { deriveBurner } from "./burner.js";
 import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=1";
-import { estimateCost, estimateSeconds } from "./cost.js?v=7";
-import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=12";
-import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=3";
+import { estimateCost, estimateSeconds, syncRent } from "./cost.js?v=8";
+import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=13";
+import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=4";
 import { readLikes, setLike } from "./likes.js?v=1";
 import { feedTablePda, soltubeTablePda, commentsTablePda, commentAnchor, programId } from "./feed.js?v=2";
 import { toAscii } from "./ascii.js?v=1";
@@ -26,20 +26,6 @@ const DEFAULT_RPC = "https://solana-rpc.publicnode.com";
 // mainnet writes (a stale devnet endpoint returned 403 after the mainnet flip).
 const CLUSTER = DEFAULT_RPC.indexOf("devnet") >= 0 ? "devnet" : "mainnet-beta";
 const RPC_KEY = "iq6900_rpc_" + CLUSTER;
-// Asked only when the shared RPC answers with a server error or cannot be
-// reached: its backends go down for a minute now and then, and a price quote
-// or a balance read should not stop for that. This one is slower, limits its
-// rate sooner and refuses transactions over 1232 bytes, so the large chunk
-// sends stay on the shared RPC and only reads and small transfers come here.
-const FALLBACK_RPC = "https://solana.api.pocket.network";
-async function sharedRpcFetch(input, init) {
-  let answer = null, failure = null;
-  try { answer = await fetch(input, init); } catch (e) { failure = e; }
-  if (answer && answer.status < 500) return answer;
-  if (typeof (init && init.body) === "string" && init.body.length <= 2500) return fetch(FALLBACK_RPC, init);
-  if (answer) return answer;
-  throw failure;
-}
 let activeRpc = DEFAULT_RPC;
 // Restore the user's own RPC across reloads (localStorage stays client-side,
 // never sent to a server). First drop the legacy, non-cluster-namespaced key,
@@ -138,7 +124,7 @@ const uploadSpeed = () => (getSpeed() !== "auto" ? getSpeed() : recommendSpeed()
 const setSpeed = (s) => { try { s === "auto" ? localStorage.removeItem(SPEED_KEY) : localStorage.setItem(SPEED_KEY, s); } catch (e) {} };
 
 window.iqCodein = {
-  connect: (rpc) => new Connection(rpc || activeRpc, (rpc || activeRpc) === DEFAULT_RPC ? { commitment: "confirmed", fetch: sharedRpcFetch } : "confirmed"),
+  connect: (rpc) => new Connection(rpc || activeRpc, "confirmed"),
   setRpc: (rpc) => { activeRpc = rpc || DEFAULT_RPC; try { rpc ? localStorage.setItem(RPC_KEY, rpc) : localStorage.removeItem(RPC_KEY); } catch (e) {} setRpcUrl(activeRpc); },
   hasOwnRpc: () => activeRpc !== DEFAULT_RPC,
   setGateway: (url) => { try { url ? localStorage.setItem(GATEWAY_KEY, url) : localStorage.removeItem(GATEWAY_KEY); } catch (e) {} },
@@ -280,5 +266,8 @@ window.iqCodein = {
 };
 // Chain registry: the page module swaps window.iqCodein between adapters when
 // the route moves between ?menu=codein (this file) and ?menu=hoodin (evm.js).
+// Budgets use the chain's own rent rate once it is known; a failed read leaves
+// the older, higher rate in place, which only over-funds (and is swept back).
+syncRent(window.iqCodein.connect()).catch(() => {});
 window.iqCodeinChains = Object.assign(window.iqCodeinChains || {}, { solana: window.iqCodein });
 window.dispatchEvent(new Event("iqcodein:ready"));

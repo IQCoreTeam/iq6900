@@ -725,9 +725,10 @@
         $("#stb_w_live").text(paid ? "// PAUSED · NOTHING IS LOST" : "// NOT STARTED · NOTHING HAS BEEN PAID");
         $("#stb_w_bar").removeClass("wait");
         $("#stb_w_left").text("");
-        // an RPC failure arrives as raw JSON; say what it means instead
-        const raw = String((e && e.message) || e);
-        const why = /jsonrpc|^\d{3} : |failed to fetch|networkerror/i.test(raw) ? "the Solana RPC did not answer" : raw;
+        // an RPC failure arrives as "503 : {json}": show its status and its own message
+        const raw = String((e && e.message) || e), rpc = /^(\d{3}) : (\{.*\})$/s.exec(raw);
+        let why = raw;
+        try { if (rpc) why = "the Solana RPC answered " + rpc[1] + ": " + JSON.parse(rpc[2]).error.message; } catch (e2) { /* not JSON after all: keep it as it came */ }
         $("#stb_w_note").text(paid
           ? "// the upload stopped: " + why + ". RETRY continues from where it stopped. your SOL stays in your session account until then."
           : "// the upload could not start: " + why + ". this attempt paid nothing. wait a moment and RETRY.");
