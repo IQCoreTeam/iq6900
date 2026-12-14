@@ -13,8 +13,9 @@
 #stb .top h1{margin:0;line-height:0}
 #stb .top h1 img{width:124px;height:auto}
 #stb .top p{flex:1 1 200px;margin:0;font-size:11px;color:var(--mute);letter-spacing:.08em}
-#stb #stb_upload_open{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-size:14px;font-weight:700;background:none;border:0;color:var(--fg)}
-#stb #stb_upload_open:hover{color:#fff}
+#stb #stb_upload_open,#stb #stb_wallet_btn{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-size:14px;font-weight:700;background:none;border:0;color:var(--fg);white-space:nowrap}
+#stb #stb_wallet_btn{font-size:12px;font-weight:400;color:var(--soft)}
+#stb #stb_upload_open:hover,#stb #stb_wallet_btn:hover{color:#fff}
 /* an upload that did not finish, found again after a reload */
 #stb #stb_resume{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--amber);border-radius:5px;background:rgba(224,168,78,.06);padding:10px 14px;margin:0 0 14px;font-size:12px;line-height:1.6}
 #stb #stb_resume span{flex:1 1 260px;min-width:0;color:var(--soft);overflow-wrap:anywhere}
@@ -199,8 +200,9 @@
 #stb .wallets{display:flex;flex-direction:column;gap:8px}
 #stb .wallets img{width:18px;height:18px;margin-right:10px}
 @media (max-width:640px){
-  #stb .top{justify-content:space-between}
+  #stb .top{justify-content:space-between;gap:4px 8px}
   #stb .top p{display:none}
+  #stb #stb_upload_open,#stb #stb_wallet_btn{padding:0 6px;font-size:12px}
   #stb .side{max-width:none}
   #stb .step{padding:22px 16px 18px;min-height:0}
   #stb .step h1{font-size:20px}
@@ -215,6 +217,7 @@
   <header class="top">
     <h1><img src="img/soltube_logo.png" alt="SolTube"></h1>
     <p>every video here is stored on solana. no accounts, no subscriptions.</p>
+    <button id="stb_wallet_btn" type="button">[ Connect Wallet ]</button>
     <button id="stb_upload_open" type="button">[ Upload a Video ]</button>
   </header>
 
@@ -460,12 +463,13 @@
   </div>
 </dialog>
 
-<!-- wallet picker: opens only when more than one wallet could connect -->
+<!-- wallet picker: choose, switch or disconnect a wallet -->
 <dialog id="stb_wallet" aria-label="Choose a wallet">
   <div class="wbar"><span>wallet.exe</span><button class="x" type="button" data-close aria-label="Close">x</button></div>
   <div class="step tight">
     <p class="lead">Choose your Solana wallet.</p>
     <div class="wallets" id="stb_wallets"></div>
+    <button class="btn ghost hide" id="stb_wallet_drop" type="button">DISCONNECT WALLET</button>
   </div>
 </dialog>
 </div>
