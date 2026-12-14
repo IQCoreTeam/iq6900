@@ -703,11 +703,12 @@
       go("write"); stage("ready");
       const startedAt = Date.now();
       progress(0, startedAt);
+      let paid = false; // whether this attempt got as far as the funding transfer
       try {
         const result = await api.uploadVideo({
           connection: api.connect(), wallet: keys.wallet, burner: keys.burner, video: picked.video, card: picked.card, speed: api.uploadSpeed(),
           onProgress: (percent) => progress(percent, startedAt),
-          onStage: (name) => stage(name === "funded" ? "writing" : name),
+          onStage: (name) => { paid = true; stage(name === "funded" ? "writing" : name); },
         });
         const row = { src: result.src, ...picked.card, who, __txSignature: result.sig, __blockTime: Math.floor(Date.now() / 1000) };
         Promise.resolve().then(() => api.notify(result.sig, { src: result.src, ...picked.card, who }, api.soltubeTable)).catch(() => {});
@@ -721,10 +722,15 @@
         if (tab === "all") $("#stb_grid").prepend(card(row)); else loadVideos();
       } catch (e) {
         console.error("[soltube] upload paused:", e, (e && e.logs) || "");
-        $("#stb_w_live").text("// PAUSED · NOTHING IS LOST");
+        $("#stb_w_live").text(paid ? "// PAUSED · NOTHING IS LOST" : "// NOT STARTED · NOTHING HAS BEEN PAID");
         $("#stb_w_bar").removeClass("wait");
         $("#stb_w_left").text("");
-        $("#stb_w_note").text("// the upload stopped: " + String((e && e.message) || e) + ". RETRY continues from where it stopped. your SOL stays in your session account until then.");
+        // an RPC failure arrives as raw JSON; say what it means instead
+        const raw = String((e && e.message) || e);
+        const why = /jsonrpc|^\d{3} : |failed to fetch|networkerror/i.test(raw) ? "the Solana RPC did not answer" : raw;
+        $("#stb_w_note").text(paid
+          ? "// the upload stopped: " + why + ". RETRY continues from where it stopped. your SOL stays in your session account until then."
+          : "// the upload could not start: " + why + ". this attempt paid nothing. wait a moment and RETRY.");
         $("#stb_w_fail").removeClass("hide");
       }
     }
