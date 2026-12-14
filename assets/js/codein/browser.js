@@ -151,8 +151,8 @@ window.iqCodein = {
   quoteVideo,
   // Re-encode a video File to a small H.264 mp4 (video_compress.js). Lazy, so
   // the encoder library only loads when a user actually uploads a video.
-  videoPresets: async () => (await import("./video_compress.js?v=1")).VIDEO_PRESETS,
-  compressVideo: async (file, preset, onProgress) => (await import("./video_compress.js?v=1")).compressVideo(file, preset, onProgress),
+  videoPresets: async () => (await import("./video_compress.js?v=2")).VIDEO_PRESETS,
+  compressVideo: async (file, preset, onProgress) => (await import("./video_compress.js?v=2")).compressVideo(file, preset, onProgress),
   // The coin's ON-CHAIN uri. Always the canonical gateway (never a custom
   // localStorage override): the path segment IS the metadata inscription's tx
   // signature, so the link stays chain-recoverable even if this host dies.
