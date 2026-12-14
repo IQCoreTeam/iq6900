@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=19";
+    const templateUrl = "./html/sections/soltube.html?ver=20";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -312,7 +312,7 @@
       if (!watching || !SIG.test(String(watching.src))) { alert("this video could not be found."); return; }
       const owner = String(watching.who || ""), size = Number(watching.size) || 0;
       const video = $("#stb_video")[0];
-      video.src = api.mediaUrl(watching.src);
+      play(watching);
       if (IMAGE.test(String(watching.poster))) video.poster = watching.poster; else video.removeAttribute("poster");
       $("#stb_play").removeClass("hide");
       $("#stb_cur").text("0:00"); $("#stb_len").text(clock(Number(watching.dur) || 0));
@@ -332,7 +332,26 @@
       try { const url = new URL(window.location.href); url.searchParams.set("v", sig); history.replaceState(history.state, "", url); } catch (e) {}
       if (!dialog.open) dialog.showModal();
     }
+    // The gateway rebuilds a large video from chain the first time anyone asks
+    // for it, and answers "preparing" until it is done. The window says so and
+    // asks again by itself, so the viewer can wait here or come back later.
+    async function play(row) {
+      const video = $("#stb_video")[0], url = api.mediaUrl(row.src);
+      video.removeAttribute("src"); video.load();
+      for (;;) {
+        let status = 0;
+        try { status = (await fetch(url, { headers: { Range: "bytes=0-0" } })).status; } catch (e) { /* unreachable: let the player report it */ }
+        if (watching !== row) return;
+        $("#stb_wait").toggleClass("hide", status !== 202);
+        if (status !== 202) break;
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        if (watching !== row) return;
+      }
+      video.src = url;
+    }
     function closeWatch() {
+      watching = null;
+      $("#stb_wait").addClass("hide");
       const video = $("#stb_video")[0];
       video.pause(); video.removeAttribute("src"); video.load();
       try { const url = new URL(window.location.href); url.searchParams.delete("v"); history.replaceState(history.state, "", url); } catch (e) {}

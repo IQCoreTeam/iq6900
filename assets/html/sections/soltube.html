@@ -36,6 +36,8 @@
 #stb .tabs button{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:5px;border:0;background:none;color:var(--soft);font-size:12px;text-align:left;white-space:pre}
 #stb .tabs button.on{background:rgba(232,228,214,.12);color:#fff;font-weight:700}
 #stb #stb_sort{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+#stb .player .wait{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 28px;text-align:center;background:rgba(7,7,6,.86);font-size:11px;line-height:1.7;color:var(--soft)}
+#stb .player .wait b{font-size:12px;letter-spacing:.14em;color:var(--fg)}
 #stb .heart{fill:none;vertical-align:-2px}
 #stb .on > .heart{fill:currentColor}
 #stb #stb_like{gap:8px;font-size:13px}
@@ -395,6 +397,11 @@
     <div class="won hide" id="stb_won"><h1>INSCRIBED.</h1><span id="stb_won_refund"></span></div>
     <div class="player">
       <video id="stb_video" playsinline preload="metadata"></video>
+      <div class="wait hide" id="stb_wait" role="status">
+        <div class="ticker" aria-hidden="true"><div></div></div>
+        <b>GETTING THIS VIDEO READY</b>
+        <span>it is being read from chain for the first time. a large video takes a few minutes. it starts by itself when ready, or you can come back later.</span>
+      </div>
       <button class="play" id="stb_play" type="button" aria-label="Play video">
         <svg aria-hidden="true" width="30" height="30" viewBox="0 0 34 34"><path d="M11 6 L29 17 L11 28 Z" fill="#ff5a4e"></path></svg>
       </button>
