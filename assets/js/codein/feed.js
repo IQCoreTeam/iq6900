@@ -13,7 +13,13 @@ export const FEED_COLUMNS = ["kind", "body", "who"];
 // and `size` the mp4's bytes, so a card renders without touching the video.
 export const SOLTUBE_LABEL = "soltube";
 export const SOLTUBE_COLUMNS = ["src", "title", "poster", "dur", "res", "size", "who"];
-export const ID_COL = "who"; // both tables key rows by the owner wallet
+// inscribe.codes launch registry: one small row per launched coin, kept out of
+// the feed so listing coins never carries the board's images. `src` is the
+// inscription the coin was made from, `meta` its inscribed metadata JSON,
+// `pair` the quote mint when it is not SOL, `at` the launch time in seconds.
+export const TOKENS_LABEL = "tokens";
+export const TOKENS_COLUMNS = ["mint", "name", "symbol", "src", "meta", "pair", "at", "who"];
+export const ID_COL = "who"; // every table keys rows by the owner wallet
 
 export const programId = contract.createInstructionBuilder().programId;
 export const dbRootSeed = utils.toSeedBytes(DB_ROOT_LABEL);
@@ -22,6 +28,8 @@ export const dbRootPda = contract.getDbRootPda(dbRootSeed, programId);
 export const feedTablePda = contract.getTablePda(dbRootPda, feedSeed, programId);
 export const soltubeSeed = utils.toSeedBytes(SOLTUBE_LABEL);
 export const soltubeTablePda = contract.getTablePda(dbRootPda, soltubeSeed, programId);
+export const tokensSeed = utils.toSeedBytes(TOKENS_LABEL);
+export const tokensTablePda = contract.getTablePda(dbRootPda, tokensSeed, programId);
 
 // SolTube comments: one table for every video. A comment's tx also carries the
 // video's anchor, an address derived here and never created, so one video's
