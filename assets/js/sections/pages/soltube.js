@@ -3,7 +3,7 @@
 // table lists the videos, the gateway streams each one from its inscription.
 (function ($) {
   function SolTube() {
-    const templateUrl = "./html/sections/soltube.html?ver=20";
+    const templateUrl = "./html/sections/soltube.html?ver=21";
     const HEIGHT = "480p"; // the video_compress.js preset every upload is shrunk to
     const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
     const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
@@ -12,6 +12,7 @@
     let who = null;        // connected wallet (base58)
     let provider = null;   // its wallet provider
     let burner = null;     // derived once per wallet
+    let walletGen = 0;     // explicit connect/disconnect invalidates stale async restores
     let tab = "all";       // "all" | "mine"
     let sort = "popular";  // "popular" | "latest", for the all-videos tab
     const likeCount = new Map(); // video src -> likes
@@ -43,13 +44,23 @@
       } catch (e) {}
       $.ajax({ url: templateUrl, dataType: "html", type: "get", global: false, success: (html) => {
         $("#main_section").show().empty().append($(html));
-        const start = () => { api = window.iqCodeinChains.solana; wire(); loadVideos(); restore(); offerResume(); if (v && SIG.test(v)) openWatch(v); };
+        const start = () => {
+          who = null; provider = null; burner = null; liked.clear(); walletGen++;
+          api = window.iqCodeinChains.solana; wire(); loadVideos(); restore(); offerResume(); if (v && SIG.test(v)) openWatch(v);
+        };
         if (window.iqCodeinChains && window.iqCodeinChains.solana) start();
         else window.addEventListener("iqcodein:ready", start, { once: true });
       }});
     }
 
     function wire() {
+      $("#stb_wallet_btn").on("click", () => connect(undefined, !!who || api.getWallets().length > 1));
+      $("#stb_wallet_drop").on("click", () => {
+        walletGen++;
+        api.disconnectWallet();
+        setWallet(null);
+        $("#stb_wallet")[0].close("");
+      });
       $("#stb_upload_open").on("click", openUpload);
       $("#stb_tab_all").on("click", () => switchTab("all"));
       $("#stb_tab_mine").on("click", () => switchTab("mine"));
@@ -122,6 +133,13 @@
     const playIcon = '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M10 6 L28 17 L10 28 Z" fill="none" stroke="#ff5a4e" stroke-width="2" stroke-linejoin="round"></path></svg>';
 
     // ---- feed ----
+    function emptyMine() {
+      feedGen++; loading = false;
+      $("#stb_grid").empty();
+      $("#stb_status").removeClass("hide").find(".ticker").addClass("hide");
+      $("#stb_status_text").text("connect a wallet to see your videos.");
+    }
+
     function switchTab(next) {
       tab = next;
       $("#stb_tab_all").toggleClass("on", tab === "all").text((tab === "all" ? "> " : "  ") + "all videos");
@@ -129,12 +147,8 @@
       if (tab === "all" || who) { loadVideos(); return; }
       // "my videos" needs a wallet to know whose. The tab says so in place and
       // asks for one; backing out of the wallet leaves the line, not an alert.
-      feedGen++; loading = false;
-      $("#stb_grid").empty();
-      $("#stb_status").removeClass("hide").find(".ticker").addClass("hide");
-      $("#stb_status_text").text("connect a wallet to see your videos.");
-      connect((reason) => { if (/no solana wallet/i.test(reason)) $("#stb_status_text").text("no Solana wallet found. install Phantom, Jupiter, Backpack or Solflare to see your videos."); })
-        .then((address) => { if (address && tab === "mine") loadVideos(); });
+      emptyMine();
+      connect((reason) => { if (/no solana wallet/i.test(reason)) $("#stb_status_text").text("no Solana wallet found. install Phantom, Jupiter, Backpack or Solflare to see your videos."); });
     }
 
     function switchSort(next) {
@@ -159,13 +173,15 @@
     // Like counts for these videos, and which the connected wallet liked. A
     // counter that cannot be reached leaves the counts as they were.
     async function pullLikes(srcs) {
+      const wallet = who;
       try {
         for (let i = 0; i < srcs.length; i += 200) {
-          const out = await api.readLikes(srcs.slice(i, i + 200), who);
-          srcs.slice(i, i + 200).forEach((src) => { likeCount.set(src, out.likes[src] || 0); liked.delete(src); });
-          out.liked.forEach((src) => liked.add(src));
+          const out = await api.readLikes(srcs.slice(i, i + 200), wallet);
+          srcs.slice(i, i + 200).forEach((src) => { likeCount.set(src, out.likes[src] || 0); if (wallet === who) liked.delete(src); });
+          if (wallet === who) out.liked.forEach((src) => liked.add(src));
         }
       } catch (e) { /* likes are extra: the videos still show */ }
+      if (wallet !== who && who) return pullLikes(srcs);
       paintLikes();
     }
     function paintLikes() {
@@ -450,14 +466,38 @@
     }
 
     // ---- wallet ----
+    // Single place that updates wallet state, header status, likes and owner
+    // controls whenever a wallet restores, connects, switches or disconnects.
+    function setWallet(address) {
+      const next = address || null;
+      const changed = next !== who;
+      who = next;
+      provider = who ? api.getWalletProvider() : null;
+      if (changed) { burner = null; liked.clear(); }
+      $("#stb_wallet_btn").text(who ? "[ " + short(who) + " ]" : "[ Connect Wallet ]")
+        .attr("title", who ? "Switch or disconnect wallet" : null);
+      ownerControls();
+      paintLikes();
+      if (!changed) return;
+      if (tab === "mine") {
+        if (who) { loadVideos(); if (watching) pullLikes([watching.src]); }
+        else emptyMine();
+        return;
+      }
+      if (!who) return;
+      const srcs = [...new Set($("#stb_grid [data-likes]").map(function () { return $(this).attr("data-likes"); }).get())];
+      if (watching && !srcs.includes(watching.src)) srcs.push(watching.src);
+      if (srcs.length) pullLikes(srcs);
+    }
+
     // Pick up a wallet that already trusts this site, without a popup, so the
     // owner's own controls show on a fresh page load.
     async function restore() {
+      const gen = walletGen;
       try {
         const address = await api.connectWallet({ onlyIfTrusted: true });
-        if (!address || who) return;
-        who = address; provider = api.getWalletProvider();
-        ownerControls();
+        if (!address || who || gen !== walletGen) return;
+        setWallet(address);
       } catch (e) { /* locked or unapproved wallet: stay signed out */ }
     }
     // Controls only the uploader gets on the video open in watch.exe. Launching
@@ -468,30 +508,37 @@
       $("#stb_nft").toggleClass("hide", !mine).attr("href", mine ? "https://inscribe.codes/?view=nft&single=" + encodeURIComponent(watching.__txSignature) : null);
     }
 
-    // Connects the saved or only wallet; the picker opens only when several
-    // could connect. Resolves to the address, or null when the user backs out.
-    async function connect(fail = alert) {
+    // Connects the saved or only wallet; pass choose=true to open the picker
+    // explicitly (switch/disconnect). Resolves to the address, or null on cancel.
+    async function connect(fail = alert, choose = false) {
+      const gen = ++walletGen;
+      let walletId;
+      if (choose) {
+        walletId = await pickWallet();
+        if (!walletId || gen !== walletGen) return null;
+      }
       let address;
-      try { address = await api.connectWallet({}); }
+      try { address = await api.connectWallet(walletId ? { walletId } : {}); }
       catch (e) {
-        if (!/choose a solana wallet/i.test(String(e && e.message))) { fail(String((e && e.message) || e)); return null; }
-        const walletId = await pickWallet();
-        if (!walletId) return null;
+        if (walletId || choose || !/choose a solana wallet/i.test(String(e && e.message))) { fail(String((e && e.message) || e)); return null; }
+        walletId = await pickWallet();
+        if (!walletId || gen !== walletGen) return null;
         try { address = await api.connectWallet({ walletId }); }
         catch (e2) { fail(String((e2 && e2.message) || e2)); return null; }
       }
-      if (!address) return null;
-      if (address !== who) burner = null;
-      who = address; provider = api.getWalletProvider();
-      ownerControls();
+      if (!address || gen !== walletGen) return null;
+      setWallet(address);
       return who;
     }
     function pickWallet() {
-      const dialog = $("#stb_wallet")[0], $box = $("#stb_wallets").empty();
+      const dialog = $("#stb_wallet")[0];
+      if (dialog.open) return Promise.resolve("");
+      const $box = $("#stb_wallets").empty();
+      $("#stb_wallet_drop").toggleClass("hide", !who);
       api.getWallets().forEach((wallet) => {
         const $b = $("<button type='button' class='btn ghost'>").on("click", () => dialog.close(wallet.id));
         if (IMAGE.test(String(wallet.icon)) || /^data:image\/svg\+xml;base64,/.test(String(wallet.icon))) $b.append($("<img alt=''>").attr("src", wallet.icon));
-        $box.append($b.append(document.createTextNode(wallet.name)));
+        $box.append($b.append(document.createTextNode(wallet.name + (wallet.selected && who ? " · connected" : ""))));
       });
       dialog.returnValue = "";
       return new Promise((resolve) => {
