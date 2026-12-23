@@ -17,7 +17,7 @@ async function loadSoltube(calls, stored = {}) {
     '@iqlabs-official/solana-sdk': {
       contract: { PROGRAM_ID: 'iq', getCodeAccountPda: () => 'code', getUserInventoryPda: () => 'inventory', getUserPda: () => 'state' },
       constants: { CODE_ACCOUNT_SPACE: 4215, USER_INVENTORY_SPACE: 4213 },
-      writer: { codeIn: async (input, data, filename, method, filetype) => { calls.push(['codeIn', data, filetype]); return 'video-signature'; } },
+      writer: { codeIn: async (input, data, filename, method, filetype) => { calls.push(['codeIn', data, filetype, filename]); return 'video-signature'; } },
     },
     './feed.js?v=2': { soltubeSeed: 'soltube-seed', commentsSeed: 'comments-seed', commentAnchor: (src) => 'anchor:' + src },
     './inscribe.js?v=13': {
@@ -54,7 +54,7 @@ test('an upload funds once, inscribes the video, then lists it by its signature'
   const result = await uploadVideo(upload);
   assert.deepEqual({ ...result }, { sig: 'row-signature', src: 'video-signature', refunded: 0 }); // spread: the result comes from the vm realm
   assert.deepEqual(calls.map((c) => c[0]), ['topUp', 'codeIn', 'row', 'sweep']);
-  assert.deepEqual(calls[1].slice(1), [upload.video, 'video/mp4']);
+  assert.deepEqual(calls[1].slice(1), [upload.video, 'video/mp4', 'video.mp4']);
   assert.deepEqual(calls[2].slice(1, 3), ['soltube-seed', { src: 'video-signature', ...upload.card, who: 'owner' }]);
   // The row is sized with an 88-char placeholder signature; the budget covers both writes.
   const rowBytes = JSON.stringify({ src: '1'.repeat(88), ...upload.card, who: 'owner' }).length;
@@ -119,4 +119,27 @@ test('a comment lists under its video and tops the burner up only when it runs d
   calls.length = 0;
   await comment(20_000_000);
   assert.deepEqual(calls.map((c) => c[0]), ['row']); // a funded burner: no wallet popup
+});
+
+test('uploadVideo forwards video/webm mime and video.webm filename', async () => {
+  const calls = [], stored = {};
+  const { uploadVideo } = await loadSoltube(calls, stored);
+  const webmVideo = 'data:video/webm;base64,' + 'A'.repeat(40000);
+  const result = await uploadVideo({ ...upload, video: webmVideo });
+  assert.equal(result.src, 'video-signature');
+  assert.deepEqual(calls[1].slice(1), [webmVideo, 'video/webm', 'video.webm']);
+});
+
+test('quoteVideo and uploadVideo enforce the 100 MiB raw media cap before funding', async () => {
+  const calls = [], stored = {};
+  const { uploadVideo, quoteVideo, MAX_MEDIA_BYTES } = await loadSoltube(calls, stored);
+  assert.equal(MAX_MEDIA_BYTES, 100 * 1024 * 1024);
+  // 100 MiB + 3 raw bytes in base64 = ((100*1024*1024 + 3) / 3) * 4 chars, built via a small fake dataUrl string-like wrapper?
+  // Build a minimal real base64 string whose decoded byte count is 100 MiB + 1 byte (139,810,136 base64 chars).
+  const overRawBytes = MAX_MEDIA_BYTES + 3;
+  const overB64Len = Math.ceil(overRawBytes / 3) * 4;
+  const oversized = 'data:video/mp4;base64,' + 'A'.repeat(overB64Len);
+  await assert.rejects(quoteVideo({ ...upload, video: oversized }), /100 MiB/);
+  await assert.rejects(uploadVideo({ ...upload, video: oversized }), /100 MiB/);
+  assert.deepEqual(calls, [], 'must reject before topUp or codeIn');
 });
