@@ -43,8 +43,10 @@ export async function quoteVideo({ connection, wallet, burner, video, card }) {
 
 // `video` and `card.poster` are base64 data URLs (video/mp4 and a small image);
 // `card` is the row's other columns: { title, poster, dur, res, size }.
+// `resume` is the SDK's { known, onLanded }: the landed chunk signatures of an
+// unfinished upload, so continuing it does not read them back.
 // onStage reports "funded", "listing" and "refund" as each step begins.
-export async function uploadVideo({ connection, wallet, burner, video, card, speed, onProgress, onStage }) {
+export async function uploadVideo({ connection, wallet, burner, video, card, speed, resume, onProgress, onStage }) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(video));
   const id = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
   let pending = null;
@@ -57,7 +59,7 @@ export async function uploadVideo({ connection, wallet, burner, video, card, spe
   onStage("funded");
 
   if (!src) {
-    src = await writer.codeIn({ connection, signer: burner }, video, "video.mp4", 0, "video/mp4", onProgress, speed);
+    src = await writer.codeIn({ connection, signer: burner, resume }, video, "video.mp4", 0, "video/mp4", onProgress, speed);
     try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id, src })); } catch (e) {}
   }
   onStage("listing");

@@ -25,7 +25,7 @@
     let picked = null;     // { file, name, dur, poster } then { video, card } once shrunk
     let watching = null;   // row shown in watch.exe
     // The upload in flight, kept in this browser only, so a reload can pick it
-    // up: { video, card, who, budget }. The shrunk video itself has to be kept
+    // up: { video, card, who, budget }, plus its landed chunk signatures. The shrunk video itself has to be kept
     // because encoding the same file again gives different bytes, and the SDK
     // only skips chunks whose content matches what already landed.
     const kept = $.code_in_v2.keep("iq6900_soltube");
@@ -669,7 +669,8 @@
       const keys = await signer();
       if (!keys) return;
       if (who !== upload.who) { alert("this upload was started by wallet " + short(upload.who) + ". connect that wallet to resume it."); return; }
-      picked = { video: upload.video, card: upload.card, budget: upload.budget };
+      const landed = await kept("readonly", (store) => store.get("landed")).catch(() => null);
+      picked = { video: upload.video, card: upload.card, budget: upload.budget, landed: new Map(landed || []) };
       $("#stb_title").val(upload.card.title);
       if (!$("#stb_upload")[0].open) $("#stb_upload")[0].showModal();
       startUpload();
@@ -678,12 +679,24 @@
     // Chunks already written stay on chain and their fees are spent.
     async function discard() {
       if (!confirm("discard this unfinished upload? what was already written stays on chain and is not refunded.")) return;
-      await kept("readwrite", (store) => store.delete("current")).catch(() => {});
+      await kept("readwrite", (store) => store.clear()).catch(() => {});
       offerResume();
       const keys = await signer();
       if (!keys) return;
       const back = await api.sweep(api.connect(), keys.burner, keys.wallet.publicKey).catch(() => 0);
       if (back) alert(sol(back) + " went back to your wallet.");
+    }
+
+    // The chunk signatures that landed, kept beside the upload and written at
+    // most every 3 s. A resume takes each chunk's index from them instead of
+    // reading every landed transaction back from the RPC.
+    let landedTimer = 0;
+    function saveLanded(job) {
+      if (landedTimer) return;
+      landedTimer = setTimeout(() => {
+        landedTimer = 0;
+        if (picked === job) kept("readwrite", (store) => store.put([...job.landed], "landed")).catch(() => {});
+      }, 3000);
     }
 
     // CONFIRM + START, RETRY and RESUME all land here: the engine resumes a
@@ -692,7 +705,9 @@
       const keys = await signer();
       if (!keys) return;
       picked.card.title = $("#stb_title").val().trim().slice(0, 100) || picked.card.title;
-      await kept("readwrite", (store) => store.put({ video: picked.video, card: picked.card, who, budget: picked.budget }, "current")).catch((e) => console.warn("[soltube] this upload will not survive a reload:", e));
+      const job = picked;
+      job.landed = job.landed || new Map();
+      await kept("readwrite", (store) => { store.put([...job.landed], "landed"); return store.put({ video: picked.video, card: picked.card, who, budget: picked.budget }, "current"); }).catch((e) => console.warn("[soltube] this upload will not survive a reload:", e));
       offerResume();
       $("#stb_w_file").text(picked.card.title + " · " + megabytes(picked.card.size));
       $("#stb_w_live").text("// WRITING TO SOLANA · KEEP THIS TAB OPEN");
@@ -705,13 +720,14 @@
       try {
         const result = await api.uploadVideo({
           connection: api.connect(), wallet: keys.wallet, burner: keys.burner, video: picked.video, card: picked.card, speed: api.uploadSpeed(),
+          resume: { known: job.landed, onLanded: (signature, index) => { job.landed.set(signature, index); saveLanded(job); } },
           onProgress: (percent) => progress(percent, startedAt),
           onStage: (name) => { paid = true; stage(name === "funded" ? "writing" : name); },
         });
         const row = { src: result.src, ...picked.card, who, __txSignature: result.sig, __blockTime: Math.floor(Date.now() / 1000) };
         Promise.resolve().then(() => api.notify(result.sig, { src: result.src, ...picked.card, who }, api.soltubeTable)).catch(() => {});
         picked = null;
-        kept("readwrite", (store) => store.delete("current")).catch(() => {}).then(offerResume);
+        kept("readwrite", (store) => store.clear()).catch(() => {}).then(offerResume);
         $("#stb_pick_thumb").empty().append(playIcon); $("#stb_pick_name").text("no video chosen"); $("#stb_pick_dur").text("");
         $("#stb_pick_btn").text("CHOOSE A VIDEO"); $("#stb_price_go").prop("disabled", true);
         $("#stb_name_box").addClass("hide");

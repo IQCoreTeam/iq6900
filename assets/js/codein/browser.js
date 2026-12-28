@@ -9,7 +9,7 @@ import { deriveBurner } from "./burner.js";
 import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=2";
 import { estimateCost, estimateSeconds, syncRent } from "./cost.js?v=9";
 import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=14";
-import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=5";
+import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=6";
 import { readLikes, setLike } from "./likes.js?v=1";
 import { feedTablePda, soltubeTablePda, commentsTablePda, commentAnchor, programId } from "./feed.js?v=2";
 import { toAscii } from "./ascii.js?v=1";
