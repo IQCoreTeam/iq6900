@@ -4,7 +4,7 @@
 // index.html before this module evaluates, because the SDK reads process.env
 // at load. The SDK and web3.js resolve through the page's <script type=importmap>.
 import { Connection, PublicKey } from "@solana/web3.js";
-import { setRpcUrl, reader, contract } from "@iqlabs-official/solana-sdk";
+import { setRpcUrl, setSenderUrl, getSenderUrl, reader, contract } from "@iqlabs-official/solana-sdk";
 import { deriveBurner } from "./burner.js";
 import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=2";
 import { estimateCost, estimateSeconds, syncRent } from "./cost.js?v=8";
@@ -36,6 +36,11 @@ try {
   const saved = localStorage.getItem(RPC_KEY); if (saved) activeRpc = saved;
 } catch (e) {}
 setRpcUrl(activeRpc);
+// Inscription transactions go straight to the slot leaders through the IQ
+// sender instead of the RPC's send queue. It takes IQ program transactions
+// only, and a send it refuses or cannot take falls back to the RPC inside the
+// SDK. Mainnet only: the sender has no devnet leaders.
+if (CLUSTER === "mainnet-beta") setSenderUrl("https://gateway.iqlabs.dev/sender/tpu/rpc");
 
 // Reads go through the gateway (a hosted cache that assembles rows from chain),
 // not per-tx RPC, so opening the board is one HTTP call instead of a 429 storm.
@@ -114,7 +119,10 @@ async function sliceRow(table, sig) {
 // the public RPC with 0 errors, and a user's own key is not assumed to allow
 // more: a free Helius key sits far below "medium" (50 a second) and answered
 // an upload with hundreds of 429s. Faster profiles are a manual pick.
-export const recommendSpeed = () => "light";
+// With the sender, sends do not count against the RPC's limit, so they go 5 at
+// a time (the sender takes 16 open requests across everyone). Reads keep the
+// light pace.
+export const recommendSpeed = () => (getSenderUrl() ? { maxRps: 50, maxConcurrencyUpload: 5 } : "light");
 
 // Manual speed override from the big-file popup; "auto" defers to recommendSpeed.
 const SPEED_KEY = "iq6900_speed";
