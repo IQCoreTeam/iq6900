@@ -204,8 +204,12 @@
       if (popular) {
         await likesRead;
         if (gen !== feedGen) return;
-        // most liked first; equal likes, newest first
-        rows.sort((a, b) => (likeCount.get(b.src) || 0) - (likeCount.get(a.src) || 0) || (b.__blockTime || 0) - (a.__blockTime || 0));
+        // Most liked first, but a new video starts above the most liked one: it
+        // gets a head start worth the top like count plus one, which halves
+        // every two days. After that it holds its place on real likes only.
+        const top = Math.max(0, ...rows.map((row) => likeCount.get(row.src) || 0)), now = Date.now() / 1000;
+        const score = (row) => (likeCount.get(row.src) || 0) + (top + 1) * 0.5 ** ((now - (row.__blockTime || 0)) / 172800);
+        rows.sort((a, b) => score(b) - score(a));
       }
       rows.forEach((row) => $("#stb_grid").append(card(row)));
       paintLikes();
