@@ -634,8 +634,11 @@
     // public RPC, 1500 on a user's own), not per chunk, so a small upload can
     // go from nothing to all in one report. Until the first report there is no
     // amount to show: the bar only signals activity.
-    function progress(percent, startedAt) {
-      const budget = picked.budget, elapsed = (Date.now() - startedAt) / 1000, sent = Math.round(budget.chunks * percent / 100);
+    // `attempt` is { at, percent }: when and where this attempt's own sending
+    // was first seen. A resume starts partway, and chunks that landed before it
+    // are not this attempt's speed.
+    function progress(percent, attempt) {
+      const budget = picked.budget, sent = Math.round(budget.chunks * percent / 100);
       const waiting = percent <= 0;
       $("#stb_w_bar").toggleClass("wait", waiting);
       if (waiting) {
@@ -649,9 +652,11 @@
       }
       $("#stb_w_pct").text(Math.round(percent) + "%");
       $("#stb_w_bar").attr("aria-valuenow", Math.round(percent)).children().css("width", percent + "%");
-      $("#stb_w_left").text(percent > 0 && percent < 100 ? "about " + span(elapsed * (100 - percent) / percent).toLowerCase() + " left" : "");
+      if (attempt.percent === null) { attempt.percent = percent; attempt.at = Date.now(); }
+      const rate = budget.chunks * (percent - attempt.percent) / 100 / ((Date.now() - attempt.at) / 1000);
+      $("#stb_w_left").text(rate > 0 && percent < 100 ? "about " + span((budget.chunks - sent) / rate).toLowerCase() + " left" : "");
       $("#stb_w_chunks").text(sent.toLocaleString() + " / " + budget.chunks.toLocaleString());
-      $("#stb_w_speed").text((sent / elapsed).toFixed(1) + " per second");
+      $("#stb_w_speed").text(rate > 0 ? rate.toFixed(1) + " per second" : "-");
       $("#stb_w_spent").text(sol((budget.network + budget.fee) * percent / 100));
     }
 
@@ -714,14 +719,14 @@
       $("#stb_w_fail").addClass("hide");
       $("#stb_w_note").text("// if the network stalls, a RETRY button appears here and continues from where it stopped. your SOL stays in your session account until then.");
       go("write"); stage("ready");
-      const startedAt = Date.now();
-      progress(0, startedAt);
+      const attempt = { at: 0, percent: null };
+      progress(0, attempt);
       let paid = false; // whether this attempt got as far as the funding transfer
       try {
         const result = await api.uploadVideo({
           connection: api.connect(), wallet: keys.wallet, burner: keys.burner, video: picked.video, card: picked.card, speed: api.uploadSpeed(),
           resume: { known: job.landed, onLanded: (signature, index) => { job.landed.set(signature, index); saveLanded(job); } },
-          onProgress: (percent) => progress(percent, startedAt),
+          onProgress: (percent) => progress(percent, attempt),
           onStage: (name) => { paid = true; stage(name === "funded" ? "writing" : name); },
         });
         const row = { src: result.src, ...picked.card, who, __txSignature: result.sig, __blockTime: Math.floor(Date.now() / 1000) };
