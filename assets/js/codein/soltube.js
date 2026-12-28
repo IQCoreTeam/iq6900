@@ -5,8 +5,8 @@
 // out of the table so listing videos never downloads them.
 import { writer } from "@iqlabs-official/solana-sdk";
 import { soltubeSeed, commentsSeed, commentAnchor } from "./feed.js?v=2";
-import { estimateCost, estimateSeconds, getAccountRent } from "./cost.js?v=9";
-import { topUp, sweep, writeFeedRow } from "./inscribe.js?v=14";
+import { estimateCost, estimateSeconds, getAccountRent } from "./cost.js?v=10";
+import { topUp, sweep, writeFeedRow } from "./inscribe.js?v=15";
 
 // The landed video of an unfinished upload. A retry of the same file skips
 // straight to the row instead of paying for the bytes twice.

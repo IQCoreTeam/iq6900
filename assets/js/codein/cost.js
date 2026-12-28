@@ -52,10 +52,10 @@ export function estimateCost(byteLength, { accountRent = ACCOUNT_BYTES.reduce((s
   return { chunks, network, codeInFee, rent, total };
 }
 
-// Upload time per KB, measured on mainnet. Through the IQ sender a 1 MB write
-// took 25 s; on the public RPC alone, 64KB-512KB session writes ran ~0.2 s per
+// Upload time per KB, measured on mainnet. Through the IQ sender a 5 MB write
+// took 36 s; on the public RPC alone, 64KB-512KB session writes ran ~0.2 s per
 // KB. Larger files are an extrapolation.
-export const estimateSeconds = (byteLength) => Math.ceil(byteLength / 1024 * (getSenderUrl() ? 0.03 : 0.2));
+export const estimateSeconds = (byteLength) => Math.ceil(byteLength / 1024 * (getSenderUrl() ? 0.01 : 0.2));
 
 export async function getAccountRent(connection, publicKey) {
   const accounts = [contract.getCodeAccountPda(publicKey), contract.getUserInventoryPda(publicKey), contract.getUserPda(publicKey)]

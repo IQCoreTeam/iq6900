@@ -7,7 +7,7 @@
 import { contract, writer } from "@iqlabs-official/solana-sdk";
 import { SystemProgram, Transaction } from "@solana/web3.js";
 import { dbRootSeed, feedSeed, programId } from "./feed.js?v=2";
-import { estimateCost, getAccountRent, rentFloor } from "./cost.js?v=9";
+import { estimateCost, getAccountRent, rentFloor } from "./cost.js?v=10";
 
 const TX_FEE = 5000;
 // A system account may not be left with 0 < balance < rent-exempt minimum, so

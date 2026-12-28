@@ -67,5 +67,5 @@ test('budgets follow the rent rate read from the chain', async () => {
 
 test('the time estimate follows the sender', async () => {
   assert.equal((await costs()).estimateSeconds(1024 * 1024), 205);
-  assert.equal((await costs('https://sender')).estimateSeconds(1024 * 1024), 31);
+  assert.equal((await costs('https://sender')).estimateSeconds(1024 * 1024), 11);
 });

@@ -21,7 +21,7 @@ async function loadSoltube(calls, stored = {}) {
       writer: { codeIn: async (input, data, filename, method, filetype) => { calls.push(['codeIn', data, filetype]); return 'video-signature'; } },
     },
     './feed.js?v=2': { soltubeSeed: 'soltube-seed', commentsSeed: 'comments-seed', commentAnchor: (src) => 'anchor:' + src },
-    './inscribe.js?v=14': {
+    './inscribe.js?v=15': {
       topUp: async (connection, wallet, burner, target) => { calls.push(['topUp', target]); },
       sweep: async () => { calls.push(['sweep']); return 0; },
       writeFeedRow: async ({ tableSeed, row, anchors }) => { calls.push(['row', tableSeed, JSON.parse(row), anchors]); return 'row-signature'; },
@@ -29,7 +29,7 @@ async function loadSoltube(calls, stored = {}) {
   };
   const module = source('soltube.js');
   await module.link((name) => {
-    if (name === './cost.js?v=9') return source('cost.js');
+    if (name === './cost.js?v=10') return source('cost.js');
     const values = imports[name];
     assert.ok(values, `unexpected import: ${name}`);
     return new vm.SyntheticModule(Object.keys(values), function () {

@@ -7,9 +7,9 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { setRpcUrl, setSenderUrl, getSenderUrl, reader, contract } from "@iqlabs-official/solana-sdk";
 import { deriveBurner } from "./burner.js";
 import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from "./wallets.js?v=2";
-import { estimateCost, estimateSeconds, syncRent } from "./cost.js?v=9";
-import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=14";
-import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=6";
+import { estimateCost, estimateSeconds, syncRent } from "./cost.js?v=10";
+import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=15";
+import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=7";
 import { readLikes, setLike } from "./likes.js?v=1";
 import { feedTablePda, soltubeTablePda, commentsTablePda, commentAnchor, programId } from "./feed.js?v=2";
 import { toAscii } from "./ascii.js?v=1";
@@ -120,10 +120,10 @@ async function sliceRow(table, sig) {
 // the public RPC with 0 errors, and a user's own key is not assumed to allow
 // more: a free Helius key sits far below "medium" (50 a second) and answered
 // an upload with hundreds of 429s. Faster profiles are a manual pick.
-// With the sender, sends do not count against the RPC's limit, so they go 5 at
-// a time (the sender takes 16 open requests across everyone). Reads keep the
-// light pace.
-export const recommendSpeed = () => (getSenderUrl() ? { maxRps: 50, maxConcurrencyUpload: 5 } : "light");
+// With the sender, sends do not count against the RPC's limit, so they go 30
+// at a time, up to 50 a second (the sender takes 64 open requests across
+// everyone; past that a send falls back to the RPC). Reads keep the light pace.
+export const recommendSpeed = () => (getSenderUrl() ? { maxRps: 50, maxConcurrencyUpload: 30 } : "light");
 
 // Manual speed override from the big-file popup; "auto" defers to recommendSpeed.
 const SPEED_KEY = "iq6900_speed";
