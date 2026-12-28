@@ -14,6 +14,7 @@ import { readLikes, setLike } from "./likes.js?v=1";
 import { feedTablePda, soltubeTablePda, commentsTablePda, commentAnchor, programId } from "./feed.js?v=2";
 import { toAscii } from "./ascii.js?v=1";
 import { notifyGateways } from "./gateway_notify.js?v=1";
+import { steadyTimers } from "./steady_timers.js?v=1";
 
 // Live default write RPC. NOTE: api.mainnet-beta.solana.com 403s every browser
 // request (it blocks any call carrying an Origin header), so it cannot be the
@@ -131,6 +132,12 @@ const getSpeed = () => { try { return localStorage.getItem(SPEED_KEY) || "auto";
 const uploadSpeed = () => (getSpeed() !== "auto" ? getSpeed() : recommendSpeed());
 const setSpeed = (s) => { try { s === "auto" ? localStorage.removeItem(SPEED_KEY) : localStorage.setItem(SPEED_KEY, s); } catch (e) {} };
 
+// An upload keeps its pace when the tab goes to the background.
+const steady = (write) => async (args) => {
+  const undo = steadyTimers();
+  try { return await write(args); } finally { undo(); }
+};
+
 window.iqCodein = {
   connect: (rpc) => new Connection(rpc || activeRpc, "confirmed"),
   setRpc: (rpc) => { activeRpc = rpc || DEFAULT_RPC; try { rpc ? localStorage.setItem(RPC_KEY, rpc) : localStorage.removeItem(RPC_KEY); } catch (e) {} setRpcUrl(activeRpc); },
@@ -146,7 +153,7 @@ window.iqCodein = {
   connectWallet: (opts) => connectWallet(opts),
   estimateCost,
   estimateSeconds,
-  inscribe,
+  inscribe: steady(inscribe),
   sweep,
   recommendSpeed,
   getSpeed,
@@ -155,7 +162,7 @@ window.iqCodein = {
   feedTable,
   inscribeMeta,
   // SolTube: one funded upload = the mp4 inscription + its list row (soltube.js).
-  uploadVideo,
+  uploadVideo: steady(uploadVideo),
   quoteVideo,
   // Re-encode a video File to a small H.264 mp4 (video_compress.js). Lazy, so
   // the encoder library only loads when a user actually uploads a video.
