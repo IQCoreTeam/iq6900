@@ -825,6 +825,14 @@
     }
     function onFileFile() {
       const f = this.files[0]; if (!f) return;
+      // A video goes on SolTube: it streams there, and its bytes stay out of the
+      // board's feed. One attached for another app, or locked, stays here.
+      if (!isEvm() && !attachment && !lockOn && f.type.startsWith("video/")) {
+        this.value = "";
+        alert("Videos go on SolTube, where they play. Opening the SolTube upload with this file.");
+        $.soltube.init(null, f);
+        return;
+      }
       readUpload(f, () => {
         const $n = $("#ci2_file_name").text(f.name + "  (" + (f.size / 1024).toFixed(1) + " KB)");
         // audio uploads get a preview player so you can hear it before inscribing

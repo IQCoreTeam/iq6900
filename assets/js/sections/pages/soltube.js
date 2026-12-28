@@ -31,7 +31,8 @@
     const kept = $.code_in_v2.keep("iq6900_soltube");
     const profiles = new Map(); // wallet -> its IQ profile lookup, one request per wallet
 
-    function init(v) {
+    // `file` is a video picked on Code In: the upload window opens holding it.
+    function init(v, file) {
       try {
         const url = new URL(window.location.href);
         if (url.searchParams.get("menu") !== "soltube") {
@@ -43,7 +44,7 @@
       } catch (e) {}
       $.ajax({ url: templateUrl, dataType: "html", type: "get", global: false, success: (html) => {
         $("#main_section").show().empty().append($(html));
-        const start = () => { api = window.iqCodeinChains.solana; wire(); loadVideos(); restore(); offerResume(); if (v && SIG.test(v)) openWatch(v); };
+        const start = () => { api = window.iqCodeinChains.solana; wire(); loadVideos(); restore(); offerResume(); if (v && SIG.test(v)) openWatch(v); if (file) { openUpload(); pickFile(file); } };
         if (window.iqCodeinChains && window.iqCodeinChains.solana) start();
         else window.addEventListener("iqcodein:ready", start, { once: true });
       }});
@@ -70,7 +71,7 @@
       $("#stb_key_save").on("click", saveKey);
       $("#stb_key_drop").on("click", () => { api.setRpc(""); rpcNote(); go("price"); });
       $("#stb_pick_btn").on("click", () => $("#stb_file").trigger("click"));
-      $("#stb_file").on("change", onFile);
+      $("#stb_file").on("change", function () { const file = this.files && this.files[0]; this.value = ""; if (file) pickFile(file); });
       $("#stb_price_go").on("click", toPrice);
       // One title, two places to type it: by the video and on the price step.
       $("#stb_name, #stb_title").on("input", function () { $("#stb_name, #stb_title").not(this).val(this.value); });
@@ -539,10 +540,7 @@
     }
 
     // Read the chosen file's length and frame size, and grab its poster frame.
-    function onFile() {
-      const file = this.files && this.files[0];
-      this.value = "";
-      if (!file) return;
+    function pickFile(file) {
       const probe = document.createElement("video"), url = URL.createObjectURL(file);
       probe.muted = true; probe.preload = "auto"; probe.src = url;
       const fail = () => { URL.revokeObjectURL(url); $("#stb_pick_note").text("this file could not be read as a video. choose an mp4 or webm."); };

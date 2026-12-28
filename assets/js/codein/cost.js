@@ -1,4 +1,4 @@
-import { contract, constants } from "@iqlabs-official/solana-sdk";
+import { contract, constants, getSenderUrl } from "@iqlabs-official/solana-sdk";
 // cost.js - funding budget for one inscription, including retry headroom.
 // getAccountRent quotes only the missing or undersized inscription accounts.
 // A conservative default is used before that quote; excess funding is swept
@@ -52,9 +52,10 @@ export function estimateCost(byteLength, { accountRent = ACCOUNT_BYTES.reduce((s
   return { chunks, network, codeInFee, rent, total };
 }
 
-// Upload time on the default public RPC: ~0.2 s per KB, measured on mainnet
-// for 64KB-512KB session writes. Larger files are an extrapolation.
-export const estimateSeconds = (byteLength) => Math.ceil(byteLength / 1024 * 0.2);
+// Upload time per KB, measured on mainnet. Through the IQ sender a 1 MB write
+// took 25 s; on the public RPC alone, 64KB-512KB session writes ran ~0.2 s per
+// KB. Larger files are an extrapolation.
+export const estimateSeconds = (byteLength) => Math.ceil(byteLength / 1024 * (getSenderUrl() ? 0.03 : 0.2));
 
 export async function getAccountRent(connection, publicKey) {
   const accounts = [contract.getCodeAccountPda(publicKey), contract.getUserInventoryPda(publicKey), contract.getUserPda(publicKey)]

@@ -4,14 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-async function costs() {
+async function costs(sender = '') {
   const context = vm.createContext({});
   const module = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../assets/js/codein/cost.js'), 'utf8'), { context });
   const contract = {
     PROGRAM_ID: 'iq', getCodeAccountPda: () => 'code',
     getUserInventoryPda: () => 'inventory', getUserPda: () => 'state',
   };
-  await module.link(() => new vm.SyntheticModule(['contract', 'constants'], function () {
+  await module.link(() => new vm.SyntheticModule(['contract', 'constants', 'getSenderUrl'], function () {
+    this.setExport('getSenderUrl', () => sender);
     this.setExport('contract', contract);
     this.setExport('constants', { CODE_ACCOUNT_SPACE: 4215, USER_INVENTORY_SPACE: 4213 });
   }, { context }));
@@ -62,4 +63,9 @@ test('budgets follow the rent rate read from the chain', async () => {
   const after = estimateCost(45600);
   assert.equal(after.rent, (46 + 128) * 2575 + (4215 + 4213 + 1146 + 3 * 128) * 2575);
   assert.equal(before.total - after.total, (46 + 4215 + 4213 + 1146 + 5 * 128) * (6960 - 2575)); // only rent moved
+});
+
+test('the time estimate follows the sender', async () => {
+  assert.equal((await costs()).estimateSeconds(1024 * 1024), 205);
+  assert.equal((await costs('https://sender')).estimateSeconds(1024 * 1024), 31);
 });
