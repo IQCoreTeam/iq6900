@@ -10,7 +10,8 @@ import { listWallets, connectWallet, getWalletProvider, disconnectWallet } from 
 import { estimateCost, estimateSeconds, syncRent } from "./cost.js?v=10";
 import { inscribe, inscribeMeta, sweep } from "./inscribe.js?v=15";
 import { uploadVideo, quoteVideo, postComment } from "./soltube.js?v=7";
-import { readLikes, setLike } from "./likes.js?v=1";
+import { readLikes, setLike } from "./likes.js?v=2";
+import { freeStatus, inscribeFree, isAnon } from "./free.js?v=1";
 import { feedTablePda, soltubeTablePda, commentsTablePda, commentAnchor, programId } from "./feed.js?v=2";
 import { toAscii } from "./ascii.js?v=1";
 import { notifyGateways } from "./gateway_notify.js?v=1";
@@ -154,6 +155,8 @@ window.iqCodein = {
   estimateCost,
   estimateSeconds,
   inscribe: steady(inscribe),
+  // The free path (free.js): the IQ Labs scribe writes the post, no wallet.
+  freeStatus, inscribeFree, isAnon,
   sweep,
   recommendSpeed,
   getSpeed,

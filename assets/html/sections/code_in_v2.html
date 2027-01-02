@@ -116,6 +116,15 @@
 #ci2 .donebox .row{display:flex;gap:8px}
 #ci2 .donebox .btn{white-space:nowrap;text-decoration:none}
 #ci2 .lock{margin-top:12px;font:500 11px 'Kode Mono',monospace}
+#ci2 #ci2_adv summary{cursor:pointer;opacity:.4;width:max-content}
+#ci2 #ci2_adv .ci2_cmp{margin:8px 0 0}
+#ci2 .gowrap{position:relative;margin-top:14px}
+#ci2 #ci2_why{position:absolute;right:10px;top:50%;margin-top:-9px;width:18px;height:18px;box-sizing:border-box;border:1px solid var(--btnfg);border-radius:50%;color:var(--btnfg);font:700 11px/16px 'Kode Mono',monospace;text-align:center;cursor:help}
+#ci2 #ci2_why .tip{display:none;position:absolute;right:-10px;bottom:28px;width:300px;max-width:78vw;box-sizing:border-box;padding:10px 12px;border:1px solid var(--fg35);border-radius:5px;background:var(--panel2);color:var(--fg);font:500 11px/1.7 'Kode Mono',monospace;text-align:left;cursor:default;z-index:2}
+#ci2 #ci2_why:hover .tip,#ci2 #ci2_why:focus .tip,#ci2 #ci2_why.show .tip{display:block}
+#ci2 #ci2_why .tip span{display:block;opacity:.6}
+#ci2 #ci2_why .tip span.now{opacity:1;color:var(--hi)}
+#ci2 #ci2_why_limits:not(:empty){margin-top:6px;padding-top:6px;border-top:1px solid var(--fg25)}
 #ci2 #ci2_lock_toggle{cursor:pointer;text-decoration:underline;opacity:.75}
 #ci2 #ci2_lock_toggle.on{opacity:1;color:var(--hi)}
 #ci2 .lock .row,#ci2 .vlock .row{display:flex;gap:8px;margin-top:10px}
@@ -254,7 +263,7 @@
             <div id="ci2_time_row"><span class="muted" style="font-size:12px;opacity:.6">upload time (est)</span><span id="ci2_time">-</span></div>
             <div class="total"><span id="ci2_total_label">funding budget (est)</span><span id="ci2_total">-</span></div>
           </div>
-          <p id="ci2_firstnote" class="muted" style="margin:6px 2px 0;opacity:.5">Includes fresh-account rent and a safety buffer. Funding adjusts for existing accounts; unused SOL is returned after completion.</p>
+          <p id="ci2_firstnote" class="muted paidnote" style="margin:6px 2px 0;opacity:.5">Includes fresh-account rent and a safety buffer. Funding adjusts for existing accounts; unused SOL is returned after completion.</p>
           <div id="ci2_lock" class="lock">
             <span id="ci2_lock_toggle">need quantum encryption?</span>
             <div id="ci2_lock_panel" class="hide">
@@ -265,8 +274,22 @@
               <p class="muted warn">This encryption (hanLock) is new and has not stood the test of time. Do not use it for seed phrases, private keys, or anything you cannot afford to leak. What you inscribe stays on chain forever.</p>
             </div>
           </div>
-          <button id="ci2_go" class="btn" style="width:100%;margin-top:14px">FUND + INSCRIBE / 1 SIGNATURE</button>
-          <p class="muted" style="margin-top:10px">burner is derived from one signature, reused, and swept back when done. <span id="ci2_rpc_link" style="text-decoration:underline;cursor:pointer">connection: shared RPC</span></p>
+          <details id="ci2_adv" class="lock">
+            <summary>advanced</summary>
+            <label class="ci2_cmp"><input type="checkbox" id="ci2_claim"> author claim: I want to inscribe with my own wallet</label>
+            <p class="muted">You pay the fee, and the post is written under your wallet instead of anon.</p>
+          </details>
+          <div class="gowrap">
+            <button id="ci2_go" class="btn" style="width:100%">FUND + INSCRIBE / 1 SIGNATURE</button>
+            <span id="ci2_why" class="hide" tabindex="0">?<span class="tip">This button shows when:
+              <span data-why="funds">1. the IQ Labs inscription wallet is out of SOL</span>
+              <span data-why="size">2. your file is too big for a free post</span>
+              <span data-why="busy">3. the IQ Labs inscription server is too busy</span>
+              <span data-why="limit">4. you have used today's free posts</span>
+              <span id="ci2_why_limits"></span>
+            </span></span>
+          </div>
+          <p class="muted paidnote" style="margin-top:10px">burner is derived from one signature, reused, and swept back when done. <span id="ci2_rpc_link" style="text-decoration:underline;cursor:pointer">connection: shared RPC</span></p>
         </div>
         <!-- progress -->
         <div id="ci2_progress" class="hide">

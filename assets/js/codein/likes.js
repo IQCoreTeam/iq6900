@@ -2,7 +2,7 @@
 // a like needs "once per wallet", a count and an undo, which rows on chain
 // cannot give. The wallet signs one login message; the token it buys is kept
 // in this browser, so the likes after it are plain clicks.
-const BASE = "https://gateway.iqlabs.dev/soltube-likes";
+const BASE = "https://apps.iqlabs.dev/soltube-likes";
 const SESSION_KEY = "iq6900_soltube_likes";
 
 // { likes: {src: n}, liked: [src] } for up to 200 videos. `wallet` may be null.

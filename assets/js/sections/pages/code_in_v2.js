@@ -8,7 +8,7 @@
 
 
   function CodeInV2() {
-    const templateUrl = "./html/sections/code_in_v2.html?ver=84";
+    const templateUrl = "./html/sections/code_in_v2.html?ver=86";
     let chain = "solana";  // "solana" | "evm" - set by init from the route
     const isEvm = () => chain === "evm";
     let provider = null;   // phantom injected provider (solana only)
@@ -35,6 +35,14 @@
     // Quantum encryption (hanLock): when on, the row is written as kind "locked"
     // with the ciphertext of the real {kind, body} as its body.
     let lockOn = false;
+    // What the scribe last said about the free path (free.js freeStatus). The
+    // wallet flow is the fallback for everything it does not take.
+    let scribe = { open: false, reason: null, maxBytes: 0 };
+    const claims = () => $("#ci2_claim").prop("checked"); // advanced: inscribe with my own wallet
+    // Whether a row of `bytes` goes the free way. Hood In, attachments, locked
+    // rows and claimed posts always take the wallet flow.
+    const freeFor = (bytes) => !isEvm() && !attachment && !lockOn && !claims() && scribe.open && bytes <= scribe.maxBytes;
+    const ownerLabel = (owner) => (!owner ? "" : window.iqCodein.isAnon?.(owner) ? "anon" : owner.slice(0, 4) + "..." + owner.slice(-4));
     const LOCK_MIN = 10;
     const LOCKED_KINDS = ["text", "ascii", "image", "file"];
     // One record kept in this browser's IndexedDB (database `name`), so an
@@ -199,6 +207,8 @@
       $("#ci2_lock_toggle").on("click", toggleLock);
       $("#ci2_lock_new").on("click", () => { $("#ci2_lock_pw").val(window.hanlock.generatePassword(20)); refreshCost(); });
       $("#ci2_lock_pw").on("input", refreshCost);
+      $("#ci2_claim").on("change", refreshCost);
+      $("#ci2_adv").toggleClass("hide", isEvm() || !!attachment);
       $("#ci2_go").on("click", doInscribe);
       $("#ci2_retry").on("click", doInscribe);
       $("#ci2_resume_go").on("click", resume);
@@ -221,6 +231,7 @@
         openCompose();
         attachment.opener.postMessage({ type: "iq:attachment-ready", requestId: attachment.requestId }, attachment.origin);
       }
+      $("#ci2_new").toggleClass("hide", isEvm()); // a solana post can be free, so it needs no wallet to start
       restoreWallet();
     }
 
@@ -325,7 +336,7 @@
       $("#ci2_change_wallet").toggleClass("hide", !who || wallets.length < 2);
       $("#ci2_who").text(who ? who.slice(0, 4) + "..." + who.slice(-4) : "").toggleClass("hide", !who);
       $("#ci2_connect").toggleClass("hide", !!who);
-      $("#ci2_new").toggleClass("hide", !who);
+      $("#ci2_new").toggleClass("hide", !who && isEvm());
       if (tab === "mine" && !attachment) loadBoard();
     }
 
@@ -423,11 +434,10 @@
           if (obj.kind === "token") return;
           const sig = obj.__txSignature || it.__txSignature || it.signature || "";
           const owner = String(obj.who || "");
-          const who2 = owner ? owner.slice(0, 4) + "..." + owner.slice(-4) : "";
           const card = $('<div class="rec"><div class="th"></div><div class="m"><span class="tag"></span> <span class="ago"></span><div class="own"></div></div></div>');
           card.find(".tag").text(kindLabel(obj.kind));
           card.find(".ago").text(relTime(obj.__blockTime));
-          card.find(".own").text(who2);
+          card.find(".own").text(ownerLabel(owner));
           renderThumb(card.find(".th"), obj);
           if (sig) card.css("cursor", "pointer").on("click", () => openPost(sig, obj));
           grid.append(card);
@@ -629,7 +639,7 @@
       if (!obj) { try { obj = await window.iqCodein.readOne(sig); } catch (e) { /* handled below */ } }
       if (!obj) { $("#ci2_view_meta").text("could not load this post. set your own RPC and retry."); return; }
       const owner = String(obj.who || "");
-      $("#ci2_view_meta").text("sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + "  ·  owner: " + (owner ? owner.slice(0, 4) + "..." + owner.slice(-4) : "unknown") + "  ·  " + (obj.sealed ? "quantum lock · " : "") + kindLabel(obj.kind));
+      $("#ci2_view_meta").text("sig: " + sig.slice(0, 8) + "..." + sig.slice(-6) + "  ·  owner: " + (ownerLabel(owner) || "unknown") + "  ·  " + (obj.sealed ? "quantum lock · " : "") + kindLabel(obj.kind));
       const body = String(obj.body || "");
       $("#ci2_view_file_notice").toggleClass("hide", obj.kind !== "file");
       const $b = $("#ci2_view_body");
@@ -862,9 +872,16 @@
         ? "at least " + LOCK_MIN + " characters."
         : (password.match(/[가-힣]/g) || []).length + " Korean characters of " + [...password].length + ". encrypted size is about 1.8x.");
       const est = window.iqCodein.estimateCost(bytes);
+      const free = freeFor(bytes);
       $("#ci2_size").text((bytes / 1024).toFixed(1) + " KB");
       $("#ci2_chunks").text(isEvm() ? "x " + est.sigs : "x " + est.chunks);
-      $("#ci2_total").text(isEvm() ? est.totalLabel : (est.total / 1e9).toFixed(4) + " SOL");
+      $("#ci2_total").text(isEvm() ? est.totalLabel : free ? "free" : (est.total / 1e9).toFixed(4) + " SOL");
+      $("#ci2 .paidnote").toggleClass("hide", free);
+      // The "?" beside the paid button says why the post is not free, with the
+      // reason that applies now marked.
+      const why = lockOn || claims() ? null : bytes > scribe.maxBytes && scribe.maxBytes ? "size" : scribe.reason;
+      $("#ci2_why").toggleClass("hide", free || isEvm() || !!attachment).removeClass("show")
+        .find("[data-why]").each(function () { $(this).toggleClass("now", $(this).attr("data-why") === why); });
       // No size cap: the cost and the time are quoted up front, and a paused
       // upload resumes. The time quote is solana's measured public-RPC rate.
       const seconds = isEvm() ? 0 : window.iqCodein.estimateSeconds(bytes);
@@ -872,7 +889,7 @@
       $("#ci2_time").text(seconds < 90 ? "~" + seconds + " sec" : "~" + Math.round(seconds / 60) + " min");
       $("#ci2_go").prop("disabled", !pay.body || lockShort)
         .text(lockShort ? "PASSWORD NEEDS " + LOCK_MIN + "+ CHARACTERS"
-          : isEvm() ? "INSCRIBE / " + est.sigs + " SIGNATURES" : "FUND + INSCRIBE / 1 SIGNATURE");
+          : isEvm() ? "INSCRIBE / " + est.sigs + " SIGNATURES" : free ? "WRITE ON CHAIN (FREE)" : "FUND + INSCRIBE / 1 SIGNATURE");
     }
 
     function openBigFile() {
@@ -912,6 +929,13 @@
       $("#ci2_win").text(isEvm() ? "hood_in.exe" : "code_in.exe");
       $("#ci2_lock").toggleClass("hide", !!attachment); // a post attachment must stay viewable in the posting app
       refreshCost();
+      if (!isEvm() && !attachment) window.iqCodein.freeStatus().then((status) => {
+        scribe = status;
+        const fileMB = (bytes) => Math.floor(bytes * 0.75 / 1e6); // a file is base64 in its row
+        $("#ci2_why_limits").text(status.maxBytes ? "Free posts: up to " + fileMB(status.maxBytes) + " MB each, "
+          + status.dayPosts + " posts and " + fileMB(status.dayBytes) + " MB a day per visitor." : "");
+        refreshCost();
+      });
     }
     function closeModal() { $("#ci2_modal").addClass("hide"); }
 
@@ -962,10 +986,12 @@
 
     async function doInscribe() {
       if (!pendingInscription?.result && !checkAttachmentNetwork()) return;
-      if (!who && !pendingInscription?.result) { await connect(); if (!who) return; }
-      if (!pendingInscription?.result && !checkAttachmentNetwork()) return;
       const raw = pendingInscription ? pendingInscription.pay : currentPayload();
       if (!raw.body) return;
+      // Decided once per inscription: a retry goes the way its first try went.
+      const free = pendingInscription ? pendingInscription.free : freeFor(utf8Bytes(JSON.stringify({ ...raw, who: "" })));
+      if (!free && !who && !pendingInscription?.result) { await connect(); if (!who) return; }
+      if (!pendingInscription?.result && !checkAttachmentNetwork()) return;
       if (!pendingInscription && attachment && !/^data:(image\/(png|jpeg|gif|webp|avif)|audio\/(mpeg|mp3|wav|x-wav|ogg|mp4|aac|flac)|video\/(mp4|webm|ogg))(?:;name=(?:[A-Za-z0-9_.!~*'()-]|%[0-9a-f]{2})*)?;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/i.test(raw.body)) {
         alert("Choose a supported image, audio or video file on the posting app's network.");
         return;
@@ -976,12 +1002,14 @@
         pay: lockOn && !attachment
           ? { kind: "locked", body: await window.hanlock.encrypt(JSON.stringify(raw), $("#ci2_lock_pw").val()) }
           : raw,
-        author: who, chain, adapter: window.iqCodein,
+        author: free ? null : who, chain, adapter: window.iqCodein, free,
       };
       const { pay, author, adapter } = inscription;
       const inscriptionChain = inscription.chain;
       const bytes = utf8Bytes(JSON.stringify({ kind: pay.kind, body: pay.body, who: author }));
-      if (!pendingInscription && resumable()) {
+      // The scribe holds a free write, so only a wallet upload is kept for a reload.
+      const keepable = resumable() && !free;
+      if (!pendingInscription && keepable) {
         await kept("readwrite", (store) => store.put({ pay, author }, "current")).catch((e) => console.warn("[code-in] this upload will not survive a reload:", e));
         offerResume();
       }
@@ -993,27 +1021,32 @@
       setBar(0, "starting");
 
       try {
-        const res = inscription.result || await inscribeRaw({ kind: pay.kind, body: pay.body, onPct: setBar, author });
+        const res = inscription.result || await (free
+          ? adapter.inscribeFree({ kind: pay.kind, body: pay.body, onProgress: (pct) => setBar(pct, "writing " + pct + "%") })
+          : inscribeRaw({ kind: pay.kind, body: pay.body, onPct: setBar, author }));
         inscription.result = res;
         if (!res) {
           pendingInscription = null;
           $("#ci2_compose").removeClass("hide"); $("#ci2_progress").addClass("hide");
           return;
         }
-        if (resumable()) kept("readwrite", (store) => store.delete("current")).catch(() => {}).then(offerResume);
+        if (keepable) kept("readwrite", (store) => store.delete("current")).catch(() => {}).then(offerResume);
         $("#ci2_progress").addClass("hide"); $("#ci2_done").removeClass("hide");
         $("#ci2_win").text("done.exe");
         // what the burner did not spend was swept back; say how much
         $("#ci2_refund").toggleClass("hide", !(res.refunded > 0)).text("// " + ((res.refunded || 0) / 1e9).toFixed(4) + " SOL of the funding was not spent and went back to your wallet.");
         // a fresh image/text/ascii/file inscription can go straight to the launchpad
-        const canLaunch = launchable(pay.kind, pay.body);
+        // a free post belongs to the scribe's wallet, so nobody can launch from it
+        const canLaunch = !free && launchable(pay.kind, pay.body);
         $("#ci2_launch_after").toggleClass("hide", !canLaunch);
         $("#ci2_view").toggleClass("ghost", canLaunch); // LAUNCH is the primary when present
         if (inscriptionChain === "evm") $("#ci2_donenote").text("// the storage fee charges once, at the final step. every tx before it is gas only.");
-        const confirmed = { kind: pay.kind, body: pay.body, who: author, __txSignature: res.sig, __blockTime: Math.floor(Date.now() / 1000) };
+        if (free) $("#ci2_donenote").text("// written for free by an IQ Labs wallet. it shows on the board as anon.");
+        const owner = res.who || author; // a free post is authored by the scribe wallet that wrote it
+        const confirmed = { kind: pay.kind, body: pay.body, who: owner, __txSignature: res.sig, __blockTime: Math.floor(Date.now() / 1000) };
         confirmedPosts.set(inscriptionChain + ":" + res.sig, { chain: inscriptionChain, row: confirmed });
         if (confirmedPosts.size > 20) confirmedPosts.delete(confirmedPosts.keys().next().value);
-        Promise.resolve().then(() => adapter.notify(res.sig, { kind: pay.kind, body: pay.body, who: author })).catch(() => {});
+        Promise.resolve().then(() => adapter.notify(res.sig, { kind: pay.kind, body: pay.body, who: owner })).catch(() => {});
         const shareLink = adapter.viewUrl(res.sig);
         $("#ci2_share_link").val(shareLink);
         $("#ci2_tx_id").val(res.sig);
@@ -1026,6 +1059,17 @@
           returnAttachment();
         }
       } catch (e) {
+        // The scribe refused (treasury low, busy, limit): nothing was written.
+        // Back to compose, where the button now asks for the wallet and says why.
+        if (e.refused) {
+          scribe = { ...scribe, open: false, reason: e.refused };
+          pendingInscription = null;
+          $("#ci2_compose").removeClass("hide"); $("#ci2_progress").addClass("hide");
+          $("#ci2_win").text("code_in.exe");
+          refreshCost();
+          $("#ci2_why").addClass("show");
+          return;
+        }
         // Never show "failed". solana: refund the burner to the wallet and say
         // so; when even the refund can't land, the funds sit in the burner and
         // the next retry reuses them. evm: the storage fee only charges at the
@@ -1046,6 +1090,8 @@
             : /oversized|too large|exceeds|-32603|could not coalesce|Unexpected error/i.test(msg)
             ? "your wallet could not complete this write. Check your wallet activity before retrying; earlier transactions may have landed and paid fees. "
             : "The write did not complete. Earlier transactions may have paid gas or storage fees. Check wallet activity before retrying. ";
+        } else if (free) {
+          note = "it was free, so nothing of yours was spent. ";
         } else {
           try {
             const back = burner ? await adapter.sweep(adapter.connect(), burner, provider.publicKey) : 0;
