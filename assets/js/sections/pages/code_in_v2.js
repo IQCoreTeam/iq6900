@@ -39,9 +39,14 @@
     // wallet flow is the fallback for everything it does not take.
     let scribe = { open: false, reason: null, maxBytes: 0 };
     const claims = () => $("#ci2_claim").prop("checked"); // advanced: inscribe with my own wallet
-    // Whether a row of `bytes` goes the free way. Hood In, attachments, locked
-    // rows and claimed posts always take the wallet flow.
-    const freeFor = (bytes) => !isEvm() && !attachment && !lockOn && !claims() && scribe.open && bytes <= scribe.maxBytes;
+    // Whether a row of `bytes` goes the free way. Hood In, attachments and
+    // claimed posts always take the wallet flow.
+    const freeFor = (bytes) => !isEvm() && !attachment && !claims() && scribe.open && bytes <= scribe.maxBytes;
+    // The size of the row `pay` becomes. A locked row is the ciphertext of
+    // {kind, body}: 3 bytes per Hangul character.
+    const rowBytes = (pay) => lockOn && !attachment
+      ? utf8Bytes(JSON.stringify({ kind: "locked", body: "", who: who || "" })) + 3 * window.hanlock.encryptedLength(utf8Bytes(JSON.stringify(pay)))
+      : utf8Bytes(JSON.stringify({ kind: pay.kind, body: pay.body, who: who || "" }));
     const ownerLabel = (owner) => (!owner ? "" : window.iqCodein.isAnon?.(owner) ? "anon" : owner.slice(0, 4) + "..." + owner.slice(-4));
     const LOCK_MIN = 10;
     const LOCKED_KINDS = ["text", "ascii", "image", "file"];
@@ -864,10 +869,7 @@
       const pay = currentPayload();
       const password = $("#ci2_lock_pw").val() || "";
       const lockShort = lockOn && [...password].length < LOCK_MIN;
-      // a locked row is the ciphertext of {kind, body}: 3 bytes per Hangul character
-      const bytes = lockOn
-        ? utf8Bytes(JSON.stringify({ kind: "locked", body: "", who: who || "" })) + 3 * window.hanlock.encryptedLength(utf8Bytes(JSON.stringify(pay)))
-        : utf8Bytes(JSON.stringify({ kind: pay.kind, body: pay.body, who: who || "" }));
+      const bytes = rowBytes(pay);
       $("#ci2_lock_state").toggleClass("bad", lockShort).text(!lockOn ? "" : lockShort
         ? "at least " + LOCK_MIN + " characters."
         : (password.match(/[가-힣]/g) || []).length + " Korean characters of " + [...password].length + ". encrypted size is about 1.8x.");
@@ -879,7 +881,7 @@
       $("#ci2 .paidnote").toggleClass("hide", free);
       // The "?" beside the paid button says why the post is not free, with the
       // reason that applies now marked.
-      const why = lockOn || claims() ? null : bytes > scribe.maxBytes && scribe.maxBytes ? "size" : scribe.reason;
+      const why = claims() ? null : bytes > scribe.maxBytes && scribe.maxBytes ? "size" : scribe.reason;
       $("#ci2_why").toggleClass("hide", free || isEvm() || !!attachment).removeClass("show")
         .find("[data-why]").each(function () { $(this).toggleClass("now", $(this).attr("data-why") === why); });
       // No size cap: the cost and the time are quoted up front, and a paused
@@ -989,7 +991,7 @@
       const raw = pendingInscription ? pendingInscription.pay : currentPayload();
       if (!raw.body) return;
       // Decided once per inscription: a retry goes the way its first try went.
-      const free = pendingInscription ? pendingInscription.free : freeFor(utf8Bytes(JSON.stringify({ ...raw, who: "" })));
+      const free = pendingInscription ? pendingInscription.free : freeFor(rowBytes(raw));
       if (!free && !who && !pendingInscription?.result) { await connect(); if (!who) return; }
       if (!pendingInscription?.result && !checkAttachmentNetwork()) return;
       if (!pendingInscription && attachment && !/^data:(image\/(png|jpeg|gif|webp|avif)|audio\/(mpeg|mp3|wav|x-wav|ogg|mp4|aac|flac)|video\/(mp4|webm|ogg))(?:;name=(?:[A-Za-z0-9_.!~*'()-]|%[0-9a-f]{2})*)?;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/i.test(raw.body)) {
